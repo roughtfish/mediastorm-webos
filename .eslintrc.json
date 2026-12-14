@@ -1,0 +1,15 @@
+{
+  "root": true,
+  "env": { "browser": true, "es2017": true },
+  "parserOptions": { "ecmaVersion": 2018 },
+  "globals": {
+    "Api": "readonly", "Nav": "readonly", "Util": "readonly", "Player": "readonly",
+    "qrcode": "readonly", "PalmServiceBridge": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-redeclare": ["error", { "builtinGlobals": false }],
+    "no-dupe-keys": "error",
+    "no-unreachable": "error"
+  }
+}

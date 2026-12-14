@@ -1,0 +1,15 @@
+{
+  "name": "mediastorm-webos",
+  "private": true,
+  "description": "Checks for the mediastorm LG webOS app. The app itself needs no build step or dependencies.",
+  "scripts": {
+    "lint": "eslint js/api.js js/app.js js/nav.js js/player.js js/util.js",
+    "test": "node tests/run.js",
+    "check": "npm run lint && npm test",
+    "package": "sh scripts/package.sh"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "playwright": "^1.40.0"
+  }
+}

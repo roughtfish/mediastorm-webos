@@ -1,0 +1,4 @@
+node_modules/
+*.ipk
+tests/out/
+tests/out-*.png
