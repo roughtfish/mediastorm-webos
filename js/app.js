@@ -287,7 +287,7 @@
       box.querySelector('#confirm-yes').addEventListener('click', function () { m.close(); onYes(); });
       Nav.focus(box.querySelector('#confirm-yes'));
     }
-    return { text: textBox, choice: choiceBox, confirm: confirmBox };
+    return { text: textBox, choice: choiceBox, confirm: confirmBox, open: openModal };
   })();
   // Puts a More button after a description that's been cut short, or removes it
   // if the text now fits. getText gives the full text when it's pressed.
@@ -692,6 +692,11 @@
   // carry this text — update this alongside CHANGELOG.md for a new release
   // that's worth mentioning; a small housekeeping one needn't be added.
   var WHATS_NEW = [
+    { v: '1.20.0', items: [
+      'A Streaming Services button on the home screen: pick Netflix, Disney+, Prime, Apple TV+, Paramount+, HBO Max or Hulu to see what\u2019s top of its chart right now, films and series.',
+      'A Reviews button on film and series pages: scan the QR code with your phone to read the IMDb or Rotten Tomatoes reviews.',
+      'Server settings on the \u201cWho\u2019s watching?\u201d screen: change the server address or trailer page without signing out first.'
+    ] },
     { v: '1.13.0', items: [
       'A trailer page address can be entered on the sign-in screen itself, remembered on that TV from then on, rather than only set at build time.'
     ] },
@@ -818,7 +823,7 @@
     try {
       var r = await Api.login(username, password);
       if (!r || !r.token) throw new Error('The server didn\'t return a session.');
-      saved.server = server; saved.username = username; saved.token = r.token; saved.trailerPage = trailerPage; save();
+      saved.server = server; saved.username = username; saved.token = r.token; saved.trailerPage = fixUrl(trailerPage); save();
       Api.configure({ token: r.token });
       await renderProfiles();
     } catch (e) {
@@ -850,7 +855,8 @@
             '<div class="face" style="background:' + esc(p.color || '#2B374A') + '">' + face + '</div>' +
             '<div class="name">' + esc(p.name) + (p.pinLength ? ' <small>PIN</small>' : '') + '</div></button>';
         }).join('') + '</div>' +
-        '<button class="btn quiet" data-focus id="signout">Sign out of this TV</button>' +
+        '<div class="profile-actions"><button class="btn quiet" data-focus id="server-settings">Server settings</button>' +
+        '<button class="btn quiet" data-focus id="signout">Sign out of this TV</button></div>' +
         versionFooter(true) +
       '</div>', 'screen-profiles');
     loadServerVersion();
@@ -858,6 +864,7 @@
       b.addEventListener('click', function () { chooseProfile(profiles[+b.getAttribute('data-index')]); });
     });
     document.getElementById('app-version').addEventListener('click', showWhatsNew);
+    document.getElementById('server-settings').addEventListener('click', function () { renderServerSettings(); });
     document.getElementById('signout').addEventListener('click', function () {
       Api.logout().catch(function () {});
       (saved.profiles || []).forEach(function (p) {
@@ -866,6 +873,35 @@
       saved.token = ''; saved.profileId = ''; saved.profiles = []; save();
       detailsCache = {};
       renderSetup();
+    });
+    Nav.first();
+  }
+
+  // Change the server address or trailer page without signing out first.
+  function renderServerSettings(message) {
+    Nav.onBack(function () { renderProfiles(); });
+    show(
+      '<div class="center-panel"><h1>Server settings</h1>' +
+        field('server', 'Server', 'url', saved.server || cfg.server || '') +
+        field('trailerPage', 'Trailer page (optional)', 'url', saved.trailerPage || cfg.trailerPage || '') +
+        '<p class="field-hint">Changing the server signs this TV out so you can sign in to the new one.</p>' +
+        '<div class="profile-actions"><button class="btn primary" data-focus data-autofocus id="ss-save">Save</button>' +
+        '<button class="btn quiet" data-focus id="ss-cancel">Cancel</button></div>' +
+        (message ? '<p class="error">' + esc(message) + '</p>' : '') +
+      '</div>', 'screen-setup');
+    document.getElementById('ss-cancel').addEventListener('click', function () { renderProfiles(); });
+    document.getElementById('ss-save').addEventListener('click', function () {
+      var server = val('server').replace(/\/+$/, ''), page = val('trailerPage');
+      if (!server) { renderServerSettings('Enter the server address.'); return; }
+      saved.trailerPage = fixUrl(page);
+      if (server !== (saved.server || cfg.server || '').replace(/\/+$/, '')) {
+        saved.server = server; saved.token = ''; saved.profileId = ''; saved.profiles = []; save();
+        detailsCache = {};
+        Api.configure({ server: server, token: '' });
+        renderSetup('Server changed. Sign in again.');
+        return;
+      }
+      save(); toast('Saved.'); renderProfiles();
     });
     Nav.first();
   }
@@ -1037,12 +1073,14 @@
         '<div class="hero-text"><h1 id="hero-title"></h1><p class="meta" id="hero-meta"></p><p class="overview" id="hero-overview"></p></div>' +
         '<div class="home-bar"><button class="btn pill" data-focus id="home-search">Search</button>' +
         '<button class="btn pill" data-focus id="home-genres">Genres</button>' +
+        '<button class="btn pill" data-focus id="home-streaming">Streaming Services</button>' +
         '<button class="btn pill quiet" data-focus id="home-profile">' + esc(profile.name) + '</button></div></div>' +
       '<div id="rows" data-vscroll><div class="rows-layer">' + (rowsHtml ||
         '<div class="empty">Nothing here yet. Add films and series to your watchlist in mediastorm and they\'ll appear here.</div>') + '</div></div></div>',
       'screen-home');
     document.getElementById('home-search').addEventListener('click', function () { searchState.focusKey = null; renderSearch(); });
     document.getElementById('home-genres').addEventListener('click', function () { renderGenres(); });
+    document.getElementById('home-streaming').addEventListener('click', function () { renderStreaming(); });
     document.getElementById('home-profile').addEventListener('click', function () { renderProfiles(); });
     if (homeData.failed) toast('Some rows couldn\'t be loaded. Press Back and pick your profile again to retry.', 'warn');
 
@@ -1469,7 +1507,13 @@
   // one, on the sign-in screen, in config.js, or not at all. A function
   // rather than a value computed once, so one entered on the sign-in screen
   // this session takes effect immediately rather than needing a restart.
-  function trailerPageUrl() { return saved.trailerPage || (cfg && cfg.trailerPage) || ''; }
+  // A trailer page typed without https:// would be loaded as a file path and
+  // fail (error 6), so add the scheme when it's missing.
+  function fixUrl(u) {
+    u = String(u || '').trim();
+    return u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? 'https://' + u.replace(/^\/+/, '') : u;
+  }
+  function trailerPageUrl() { return fixUrl(saved.trailerPage) || fixUrl(cfg && cfg.trailerPage) || ''; }
   function playTrailer(item, key) {
     var page = trailerPageUrl();
     // No trailer page configured: the same "leaving the app is your call"
@@ -1552,6 +1596,44 @@
 
   // Adds the Cast row (and In this collection, for films) below the fold of a
   // film or series page. Moving down into it slides the page up.
+  // ---------- reviews ----------
+  // A QR code per site, scanned with a phone: typing on a TV remote to read
+  // reviews isn't realistic. IMDb goes straight to the title's reviews when its
+  // ID is known; Rotten Tomatoes has no ID to go on, so it opens a search.
+  function qrSvg(text) {
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(text); q.make();
+      return q.createSvgTag({ cellSize: 6, margin: 4, scalable: true });
+    } catch (e) { return ''; }
+  }
+  function showReviews(item, title) {
+    var en = encodeURIComponent;
+    var id = String(item.imdb || (title && (title.imdbId || (title.externalIds && title.externalIds.imdb))) || '');
+    if (!/^tt\d+$/.test(id)) id = '';
+    var imdb = id ? 'https://www.imdb.com/title/' + en(id) + '/reviews' : 'https://www.imdb.com/find/?q=' + en(item.name);
+    var rt = 'https://www.rottentomatoes.com/search?search=' + en(item.name);
+    function panel(label, url, note) {
+      return '<div class="qr-panel"><div class="qr-code">' + qrSvg(url) + '</div><strong>' + esc(label) + '</strong>' +
+        (note ? '<span class="muted">' + esc(note) + '</span>' : '') + '</div>';
+    }
+    var m = Modal.open('<div class="box reviews-box"><h2>' + esc(item.name) + ' · reviews</h2>' +
+      '<p class="muted">Point your phone’s camera at a code to open it.</p>' +
+      '<div class="qr-row">' + panel('IMDb', imdb, id ? 'reviews' : 'search') + panel('Rotten Tomatoes', rt, 'search') + '</div>' +
+      '<div class="actions"><button class="btn primary" data-focus id="reviews-close">Close</button></div></div>', { className: 'reviews' });
+    m.box.querySelector('#reviews-close').addEventListener('click', m.close);
+    Nav.focus(m.box.querySelector('#reviews-close'));
+  }
+  function addReviewsButton(item, title) {
+    var actions = document.getElementById('actions');
+    if (!actions || actions.querySelector('.reviews-btn')) return;
+    var b = document.createElement('button');
+    b.className = 'btn reviews-btn'; b.setAttribute('data-focus', ''); b.textContent = 'Reviews';
+    b.addEventListener('click', function () { showReviews(item, title); });
+    var after = actions.querySelector('.trailer-btn') || actions.querySelector('.btn:not(.primary):not(.quiet)');
+    actions.insertBefore(b, after ? after.nextSibling : null);
+  }
+
   async function addTitleExtras(item, details) {
     var title = details || await titleDetailsCached(item);
     var main = document.getElementById('play-main');
@@ -1563,6 +1645,7 @@
     }
     addRatings(title);
     addTrailerButton(item, title);
+    addReviewsButton(item, title);
     addWatchlistButton(item, title);
     var cast = castOf(title);
     var others = [];
@@ -1589,7 +1672,7 @@
     var film = item.kind === 'movie';
     var html = '<div class="title-extras' + (film ? ' film' : '') + '" data-vscroll><div class="rows-layer">' +
       (cast.length ? '<section class="row"><h2>Cast</h2><div class="row-track">' + cast.map(Cards.person).join('') + '</div></section>' : '') +
-      (others.length ? '<section class="row"><h2>' + esc('In ' + others.colName) + '</h2><div class="row-track">' + others.map(posterCard).join('') + '</div></section>' : '') +
+      (others.length ? '<section class="row"><h2>' + esc('In ' + others.colName) + '</h2><div class="row-track">' + others.map(function (t, i) { return Cards.poster(t, 'c' + i); }).join('') + '</div></section>' : '') +
       (similar.length ? '<section class="row"><h2>More like this</h2><div class="row-track">' +
         similar.map(function (t, i) { return Cards.poster(t, 'm' + i); }).join('') + '</div></section>' : '') +
       '</div></div>';
@@ -1749,7 +1832,7 @@
           try {
             await Api.markWatched(profile.id, { mediaType: 'movie', itemId: item.titleId, name: item.name, year: +item.year || 0, watched: !isW, externalIds: x });
             homeStale = true;
-            watchedSet = null;   // fetch it fresh next time
+            Cards.freshWatchedKeys();   // drop the cached watched list so ticks refresh
             showFilmWatched(!isW);
             toast((isW ? 'Unmarked ' : 'Marked ') + item.name + (isW ? '.' : ' as watched.'));
             applyProgress();
@@ -2609,6 +2692,123 @@
       var again = grid.querySelector('[data-t="' + state.focus + '"]');
       Nav.focus(again || grid.querySelector('[data-t]'));
     } else await more();
+  }
+
+  // ---------- streaming services ----------
+  // What's top of each service's chart right now: MDBList's Top 10 lists, the
+  // same ones the mediastorm web app uses, fetched through mediastorm.
+  var STREAMING = [
+    { id: 'netflix', name: 'Netflix', logo: 'https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png', lists: ['snoak/netflix-top-10-movies', 'snoak/netflix-top-10-shows'] },
+    { id: 'disney', name: 'Disney+', logo: 'https://image.tmdb.org/t/p/w300/1edZOYAfoyZyZ3rklNSiUpXX30Q.png', lists: ['snoak/disney-plus-top-10-movies', 'snoak/disney-plus-top-10-tv-shows'] },
+    { id: 'amazon', name: 'Amazon Prime', logo: 'https://image.tmdb.org/t/p/w300/w7HfLNm9CWwRmAMU58udl2L7We7.png', lists: ['snoak/amazon-prime-top-10-shows', 'snoak/amazon-prime-top-10-tv-shows'] },
+    { id: 'appletv', name: 'Apple TV+', logo: 'https://image.tmdb.org/t/p/w780_filter(negate,000,fff)/bngHRFi794mnMq34gfVcm9nDxN1.png', lists: ['snoak/apple-tv-top-10-movies', 'snoak/apple-tv-top-10-tv-shows'] },
+    { id: 'paramount', name: 'Paramount+', logo: 'https://image.tmdb.org/t/p/w300/fi83B1oztoS47xxcemFdPMhIzK.png', lists: ['snoak/paramount-plus-top-10-movies', 'snoak/paramount-plus-top-10-tv-shows'] },
+    { id: 'hbomax', name: 'HBO Max', logo: '', lists: ['snoak/hbo-top-10-movies-2', 'snoak/hbo-top-10-tv-shows'] },
+    { id: 'hulu', name: 'Hulu', logo: 'https://image.tmdb.org/t/p/w300/pqUTCleNUiTLAVlelGxUgWn1ELh.png', lists: ['azodath/top-hulu-movies', 'azodath/top-hulu-shows'] }
+  ];
+  var STREAM_LIMIT = 50;
+  var streamFocus = null;          // the service tile to return to
+  var streamCache = {};            // service id -> { at, items }
+  var STREAM_TTL = 10 * 60 * 1000;
+  function renderStreaming() {
+    Nav.onBack(function () { renderHome(); });
+    var tiles = STREAMING.map(function (svc) {
+      return '<button class="svc-tile' + (svc.logo ? '' : ' nologo') + '" data-focus data-svc="' + svc.id + '">' +
+        (svc.logo ? '<img src="' + esc(svc.logo) + '" alt="" onerror="this.parentNode.classList.add(\'nologo\');this.remove()">' : '') +
+        '<span class="svc-name">' + esc(svc.name) + '</span></button>';
+    }).join('');
+    show(HOME_PILL + '<div class="genres-page"><h1>Streaming Services</h1>' +
+      '<p class="muted svc-note">What’s on top right now, service by service.</p><div class="svc-grid">' + tiles + '</div></div>', 'screen-genres');
+    view.querySelectorAll('[data-svc]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        streamFocus = b.getAttribute('data-svc');
+        renderService(STREAMING.filter(function (x) { return x.id === streamFocus; })[0]);
+      });
+    });
+    Nav.focus((streamFocus && view.querySelector('[data-svc="' + streamFocus + '"]')) || view.querySelector('[data-svc]'));
+  }
+  // One service: the home screen's layout, a hero on top and Top 10 Movies and
+  // Top 10 Shows rows below, so Up and Down move between rows the same way.
+  async function renderService(svc, state) {
+    state = state || { items: null, focus: 0 };
+    Nav.onBack(function () { renderStreaming(); });
+    show(HOME_PILL + '<div class="genre-label">' + esc(svc.name) + '</div>' +
+      '<div id="home"><div id="hero"><div class="hero-art"><img id="hero-a" alt="" decoding="async"><img id="hero-b" alt="" decoding="async"></div>' +
+      '<div class="hero-text"><h1 id="hero-title"></h1><p class="meta" id="hero-meta"></p><p class="overview" id="hero-overview"></p></div></div>' +
+      '<div id="rows" data-vscroll><div class="rows-layer" id="svc-rows"><p class="muted" id="genre-status" style="margin-left:var(--pad)"></p></div></div></div>', 'screen-service');
+    var rowsEl = document.getElementById('svc-rows'), status = document.getElementById('genre-status');
+    var front = 'a', heroWait = null, shown = [];
+    function hero(it) {
+      if (!document.getElementById('hero-title')) return;
+      document.getElementById('hero-title').textContent = it.name;
+      document.getElementById('hero-meta').textContent = metaLine(it);
+      document.getElementById('hero-overview').textContent = it.overview || '';
+      var full = it.backdrop || it.poster || '';
+      setTint(full);
+      var src = tmdbSize(full, 'w1280'), f = document.getElementById('hero-' + front), bk = document.getElementById('hero-' + (front === 'a' ? 'b' : 'a'));
+      if (!src) { f.className = ''; return; }
+      if (f.getAttribute('src') === src) return;
+      bk.onload = function () { bk.className = 'on'; f.className = ''; front = front === 'a' ? 'b' : 'a'; };
+      bk.onerror = function () { if (bk.getAttribute('src') !== full) bk.src = full; else f.className = ''; };
+      bk.src = src;
+    }
+    rowsEl.addEventListener('focusin', function (e) {
+      var c = e.target.closest('[data-t]');
+      if (!c) return;
+      var it = shown[+c.getAttribute('data-t')];
+      if (!it) return;
+      document.getElementById('hero-title').textContent = it.name;
+      clearTimeout(heroWait);
+      heroWait = setTimeout(function () { hero(it); }, 300);
+    });
+    async function load() {
+      var hit = streamCache[svc.id];
+      if (hit && Date.now() - hit.at < STREAM_TTL) return hit.items;
+      status.textContent = 'Loading';
+      var got = await Promise.all(svc.lists.map(function (l) {
+        return Api.mdblist('https://mdblist.com/lists/' + l + '/json', svc.name, STREAM_LIMIT, profile.id).catch(function (e) { return { error: e }; });
+      }));
+      var good = got.filter(function (r) { return r && !r.error; });
+      if (!good.length) {
+        var err = got[0] && got[0].error;
+        status.textContent = 'Couldn\'t load ' + svc.name + ': ' + ((err && err.message) || 'no reply');
+        return null;
+      }
+      var seen = {}, items = [];
+      good.forEach(function (r) {
+        (r.items || []).forEach(function (x) {
+          var it = x && x.title ? fromTitle(x.title) : null;
+          if (it && !seen[it.titleId] && (seen[it.titleId] = true)) items.push(it);
+        });
+      });
+      streamCache[svc.id] = { at: Date.now(), items: items };
+      return items;
+    }
+    if (!state.items) {
+      var items = await load();
+      if (!document.body.contains(rowsEl)) return;   // left the page
+      if (!items) { Nav.focus(document.getElementById('go-home')); return; }
+      state.items = items;
+    }
+    var films = state.items.filter(function (it) { return it.kind === 'movie'; });
+    var shows = state.items.filter(function (it) { return it.kind !== 'movie'; });
+    shown = films.concat(shows);
+    var n = 0;
+    function row(title, list) {
+      return list.length ? '<section class="row"><h2>' + esc(title) + '</h2><div class="row-track">' +
+        list.map(function (it) { return Cards.poster(it, n++); }).join('') + '</div></section>' : '';
+    }
+    rowsEl.innerHTML = row('Top 10 Movies', films) + row('Top 10 Shows', shows) ||
+      '<p class="muted" style="margin-left:var(--pad)">Nothing in the ' + esc(svc.name) + ' lists right now.</p>';
+    rowsEl.querySelectorAll('[data-t]').forEach(function (c) {
+      var i = +c.getAttribute('data-t');
+      c.addEventListener('click', function () {
+        state.focus = i;
+        openTitle(shown[i], function () { renderService(svc, state); });
+      });
+    });
+    Cards.paintWatched(rowsEl);
+    Nav.focus(rowsEl.querySelector('[data-t="' + state.focus + '"]') || rowsEl.querySelector('[data-t]') || document.getElementById('go-home'));
   }
 
   // ---------- a library's full list ----------

@@ -116,6 +116,12 @@ var Api = (function () {
     // Library items: mediastorm's own folders and connected sources (Plex,
     // Jellyfin). libraries() lists them; libraryGroups() lists one's items,
     // newest first; libraryPlayback() resolves one item to a playable path.
+    // A public MDBList list (e.g. a streaming service's Top 10), via mediastorm.
+    mdblist: function (listUrl, name, limit, userId) {
+      return call('GET', '/users/' + enc(userId) + '/display-list?source=mdblist&url=' + enc(listUrl) + '&limit=' + enc(limit) +
+        '&offset=0&hideUnreleased=false&hideWatched=false&name=' + enc(name) + '&lite=true&artworkLimit=' + enc(limit) +
+        '&filterMediaType=all&includeUnwatchedCounts=false&watchStatus=all&sortBy=default&sortDirection=desc&ratingSource=imdb&homeView=all');
+    },
     libraries: function () { return call('GET', '/library/libraries'); },
     libraryGroups: function (libraryId, limit, offset) {
       return call('GET', '/library/libraries/' + enc(libraryId) + '/groups?limit=' + enc(limit) +

@@ -226,6 +226,15 @@
   .genres-page h1, .genre-page h1 { font-size: 56px; font-weight: 600; margin: 0 0 28px; }
   .genre-page h1 .muted { font-size: 34px; font-weight: 400; }
   .chip.genre { min-width: 200px; text-align: center; }
+  .svc-note { margin: -12px 0 32px; font-size: 26px; }
+  .svc-grid { display: flex; flex-wrap: wrap; gap: 28px; }
+  .svc-tile { flex: none; width: 380px; height: 200px; padding: 18px; border-radius: 18px; background: var(--panel);
+    border: 4px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .svc-tile img { max-width: 78%; max-height: 98px; object-fit: contain; }
+  .svc-tile .svc-name { font-size: 24px; color: var(--muted); }
+  .svc-tile.nologo .svc-name { font-size: 38px; font-weight: 600; color: var(--text); }
+  .svc-tile:focus { border-color: var(--bolt); background: var(--panel-up); }
+  .svc-tile:focus .svc-name { color: var(--text); }
   .genre-label { position: absolute; left: calc(var(--pad) + 150px); top: 40px; font-size: 30px; font-weight: 600; z-index: 3; }
   .genre-label span { color: var(--muted); font-weight: 400; }
   #hero.genre-hero { height: 520px; }
@@ -461,3 +470,13 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
+
+.profile-actions { display: flex; gap: 20px; justify-content: center; margin-top: 28px; }
+.profile-actions .btn { margin-top: 0; }
+
+.reviews-box { text-align: center; min-width: 900px; }
+.qr-row { display: flex; gap: 64px; justify-content: center; margin: 24px 0 32px; }
+.qr-panel { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 26px; }
+.qr-code { width: 300px; height: 300px; background: #fff; border-radius: 12px; overflow: hidden; }
+.qr-code svg { width: 100%; height: 100%; display: block; }
+.reviews-box .actions { justify-content: center; }

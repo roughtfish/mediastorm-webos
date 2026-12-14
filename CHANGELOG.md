@@ -2,6 +2,23 @@
 
 What changed in each version of mediastorm for LG webOS, newest first.
 
+## 1.20.0 (2026-12-04)
+
+- A new Streaming Services button on the home screen, next to Genres. It opens a
+  grid of services (Netflix, Disney+, Amazon Prime, Apple TV+, Paramount+,
+  HBO Max, Hulu); pick one to see what's currently top of its
+  chart, as Top 10 Movies and Top 10 Shows rows. Uses the same Top 10 lists as the
+  mediastorm web app, fetched through mediastorm.
+- Server settings on the "Who's watching?" screen, to change the server
+  address or trailer page without signing out first. Changing the server
+  signs the TV out so you can sign in to the new one.
+- A Reviews button on film and series pages. It shows QR codes for the title's IMDb reviews and a Rotten Tomatoes search; scan one with your phone to read the reviews there.
+- Fixed "Couldn't change that: watchedSet is not defined" when marking a
+  film as watched or unwatched. The change itself went through, but the error
+  showed and the ✓ didn't refresh.
+- Fixed the "In <collection>" row on a film's page failing to draw for films that belong to a collection.
+- A trailer page address typed without https:// now has it added, instead of failing with error 6.
+
 ## 1.19.2 (2026-11-27)
 
 - Fixed the prep screen's title running into the status text underneath it
