@@ -6,7 +6,8 @@ const path = require('path');
 const assert = require('assert');
 const { mockServer, seed } = require('./mock');
 
-const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
+// APP_DIR lets the same tests run against an unpacked .ipk, i.e. the minified build that ships.
+const APP = 'file://' + path.resolve(process.env.APP_DIR || path.join(__dirname, '..'), 'index.html');
 let failed = 0;
 
 async function test(name, fn) {
@@ -174,6 +175,24 @@ let browser;
     assert.strictEqual(st.watchedCalls.length, 1);
     assert.strictEqual(st.watchedCalls[0].data.mediaType, 'movie');
     assert.ok(!(await text(page, '#toast')).join('').includes('Couldn'), 'no error toast');
+  });
+
+  await test('Helpers: release labels, version compare, URL fixing, durations', async (page) => {
+    await page.goto(APP);
+    const r = await page.evaluate(() => ({
+      rel: Release.describe({ title: 'The.Trip.S05E01.2160p.WEB-DL.DDP5.1.Atmos.DV.H.265-GRP', attributes: {} }),
+      newer: [Fmt.newerVersion('1.20.0', '1.19.2'), Fmt.newerVersion('1.19.2', '1.20.0'), Fmt.newerVersion('v1.20.0', '1.20.0')],
+      urls: [Fmt.fixUrl('a.b/c'), Fmt.fixUrl('http://x'), Fmt.fixUrl('')],
+      time: Fmt.fmtTime(3725), debrid: Release.debridName('torbox'),
+      data: [Data.STREAMING.length, Data.WHATS_NEW[0].v]
+    }));
+    assert.deepStrictEqual(r.rel.main, ['4K', 'WEB-DL', 'Dolby Vision']);
+    assert.strictEqual(r.rel.service, 'Usenet');
+    assert.deepStrictEqual(r.newer, [true, false, false]);
+    assert.deepStrictEqual(r.urls, ['https://a.b/c', 'http://x', '']);
+    assert.strictEqual(r.time, '1h 2m');
+    assert.strictEqual(r.debrid, 'TorBox');
+    assert.deepStrictEqual(r.data, [7, '1.20.0']);
   });
 
   await browser.close();

@@ -31,6 +31,11 @@
   var view = document.getElementById('view');
   var toastEl = document.getElementById('toast');
 
+  // Pieces that live in their own files (see index.html).
+  var WHATS_NEW = Data.WHATS_NEW, FILM_GENRES = Data.FILM_GENRES, SERIES_GENRES = Data.SERIES_GENRES, STREAMING = Data.STREAMING;
+  var localDate = Fmt.localDate, dayLabel = Fmt.dayLabel, fmtTime = Fmt.fmtTime, newerVersion = Fmt.newerVersion, fixUrl = Fmt.fixUrl, tidyFileName = Fmt.tidyFileName;
+  var has = Release.has, describeRelease = Release.describe, debridName = Release.debridName, rankingWhy = Release.why;
+
   // ---------- tunables ----------
   // Every timing/TTL constant used below, gathered in one place so they're
   // easy to find and adjust together. What each one does is explained where
@@ -142,19 +147,6 @@
     }, function () {
       Cache.writeCal(id, []);
     }).then(function () { calFetching[id] = false; });
-  }
-  function localDate(d) {
-    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-  }
-  function dayLabel(iso) {
-    var today = new Date(), d = new Date(iso + 'T12:00:00');
-    var diff = Math.round((new Date(iso + 'T12:00:00') - new Date(localDate(today) + 'T12:00:00')) / 86400000);
-    if (diff === 0) return 'Today';
-    if (diff === -1) return 'Yesterday';
-    if (diff === 1) return 'Tomorrow';
-    var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + (d.getFullYear() !== today.getFullYear() ? ' ' + d.getFullYear() : '');
   }
   function fromCalendar(it) {
     var x = it.externalIds || {}, movie = it.mediaType === 'movie';
@@ -345,11 +337,6 @@
       });
   }
 
-  function fmtTime(sec) {
-    sec = Math.floor(sec || 0);
-    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
-    return h ? h + 'h ' + m + 'm' : m + 'm';
-  }
   // ---------- background tint ----------
   // A subtle wash of the title's own colour behind the home screen and title
   // pages: a tiny copy of the backdrop is averaged (leaving out near-black,
@@ -575,34 +562,6 @@
     items.forEach(function (it) { (isRecentTitle(it) ? recent : rest).push(it); });
     return recent.concat(rest);
   }
-  // Turns a release-style file name into something readable, for library
-  // items (local folders, Plex and the like) that have no proper title of
-  // their own: "Supercars.2026.Round11.Bathurst.1000.Race.TNTSports4.1080p.x264.English"
-  // becomes "Supercars 2026 · Round 11 · Bathurst 1000 · Race".
-  var CLEAN_DROP = ['web','webdl','web-dl','webrip','hdtv','hdtvrip','bluray','dvdrip','1080p','720p','2160p','480p','4k',
-    'x264','x265','h264','h265','hevc','avc','av1','xvid','aac','ac3','dts','atmos',
-    'dd','dd2','dd5','ddp','ddp2','ddp5',   // Dolby Digital / Plus, the ".1"/".0" after them is handled separately
-    'english','multi','dual','subs','proper','repack','real'];
-  // UK/common sports channel idents that turn up mid-filename, e.g.
-  // "TNTSports4", "SkySportsF1" — dropped on sight, unlike a plain "F1".
-  var CHANNEL_RE = /^(sky ?sports?|tnt ?sports?|bt ?sport|eurosport|premier ?sports?|dazn|motorsport ?tv|f1 ?tv|racepass|itv\d*|bbc\d*|channel ?4|viaplay)[a-z0-9]*$/i;
-  function splitAlphaNum(p) {   // "Round11" -> "Round 11"; "F1" stays as it is
-    return p.replace(/^([A-Za-z]+)(\d{2,})$/, '$1 $2');
-  }
-  function tidyFileName(name) {
-    var base = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
-    var parts = base.split(/[._]+/).filter(Boolean);
-    var kept = [];
-    for (var i = 0; i < parts.length; i++) {
-      var p = parts[i], low = p.toLowerCase(), prevDroppable = i > 0 && (CLEAN_DROP.indexOf(parts[i - 1].toLowerCase()) >= 0 || CHANNEL_RE.test(parts[i - 1]));
-      if (CLEAN_DROP.indexOf(low) >= 0) continue;
-      if (CHANNEL_RE.test(p)) continue;
-      if (/^\d{1,2}$/.test(low) && prevDroppable) continue;   // the "1" in "DDP5.1", and the like
-      if (i === parts.length - 1 && /-/.test(p) && !/^\d/.test(p)) continue;   // trailing "-ReleaseGroup"
-      kept.push(splitAlphaNum(p).replace(/^[a-z]/, function (c) { return c.toUpperCase(); }));
-    }
-    return kept.join(' ').replace(/\s+/g, ' ').trim() || base;
-  }
   function fromLibraryGroup(g, lib) {
     var it = g && g.items && g.items[0];
     if (!it) return null;
@@ -686,42 +645,6 @@
       ? '<button class="app-version" id="app-version" data-focus>' + esc(versionLine()) + '</button>'
       : '<p class="app-version" id="app-version">' + esc(versionLine()) + '</p>';
   }
-  // The last several releases' own notes, for the What's New screen reached
-  // from the version line on the profile screen. Kept here by hand rather
-  // than read from GitHub's release notes, since those aren't guaranteed to
-  // carry this text — update this alongside CHANGELOG.md for a new release
-  // that's worth mentioning; a small housekeeping one needn't be added.
-  var WHATS_NEW = [
-    { v: '1.20.0', items: [
-      'A Streaming Services button on the home screen: pick Netflix, Disney+, Prime, Apple TV+, Paramount+, HBO Max or Hulu to see what\u2019s top of its chart right now, films and series.',
-      'A Reviews button on film and series pages: scan the QR code with your phone to read the IMDb or Rotten Tomatoes reviews.',
-      'Server settings on the \u201cWho\u2019s watching?\u201d screen: change the server address or trailer page without signing out first.'
-    ] },
-    { v: '1.13.0', items: [
-      'A trailer page address can be entered on the sign-in screen itself, remembered on that TV from then on, rather than only set at build time.'
-    ] },
-    { v: '1.12.9', items: [
-      'Fixed a stall opening a film or series page: the backdrop image now loads at a size suited to the screen, not the full original picture.'
-    ] },
-    { v: '1.12.8', items: [
-      'Fixed trailers giving up partway through an ad and offering YouTube instead, even when the trailer itself was about to play fine.'
-    ] },
-    { v: '1.12.4', items: [
-      'Fixed very long titles overlapping other text on the home screen, and poster cards losing the start of a long title with no sign anything was cut off.'
-    ] },
-    { v: '1.12.0', items: [
-      'A screensaver: leave the home screen idle for a minute and a half, and the background slowly cycles through your watchlist and recent additions.'
-    ] },
-    { v: '1.11.5', items: [
-      'Continue watching cards now open straight on the right episode, the same as New episodes cards.'
-    ] },
-    { v: '1.11.0', items: [
-      'Library rows: a home screen row for each of mediastorm\'s own library sources (local folders, Plex, Jellyfin), playing straight through with no release search.'
-    ] },
-    { v: '1.10.0', items: [
-      'Genres: film and series genres from the home screen, each with their popular titles.'
-    ] }
-  ];
   function showWhatsNew() {
     Modal.text('What\'s new', WHATS_NEW.map(function (r) {
       return r.v + '\n' + r.items.join('\n');
@@ -735,16 +658,6 @@
       var el = document.getElementById('app-version');
       if (el) el.textContent = versionLine();
     }, function () {});
-  }
-  // 1.10.0 is newer than 1.9.2; a leading "v" and anything after a dash are ignored.
-  function newerVersion(a, b) {
-    var pa = String(a || '').replace(/^v/i, '').split(/[-+]/)[0].split('.').map(Number);
-    var pb = String(b || '').replace(/^v/i, '').split(/[-+]/)[0].split('.').map(Number);
-    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
-      var x = pa[i] || 0, y = pb[i] || 0;
-      if (x !== y) return x > y;
-    }
-    return false;
   }
   var UPDATE_KEY = STORE + '-updates';
   function checkUpdates() {
@@ -1499,20 +1412,6 @@
     } catch (e) { failed(e.message); }
   }
 
-  // YouTube only plays embedded videos on pages from a real website (otherwise
-  // "Error 153"), and the app runs from the TV itself. So trailers play inside
-  // a small page hosted on GitHub Pages (docs/trailer.html in the repo), shown
-  // full-screen here. If that fails, the trailer opens in the TV's YouTube app.
-  // No default baked in here on purpose: whoever's set up this TV chooses
-  // one, on the sign-in screen, in config.js, or not at all. A function
-  // rather than a value computed once, so one entered on the sign-in screen
-  // this session takes effect immediately rather than needing a restart.
-  // A trailer page typed without https:// would be loaded as a file path and
-  // fail (error 6), so add the scheme when it's missing.
-  function fixUrl(u) {
-    u = String(u || '').trim();
-    return u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? 'https://' + u.replace(/^\/+/, '') : u;
-  }
   function trailerPageUrl() { return fixUrl(saved.trailerPage) || fixUrl(cfg && cfg.trailerPage) || ''; }
   function playTrailer(item, key) {
     var page = trailerPageUrl();
@@ -2288,70 +2187,9 @@
     return b;
   }
 
-  // Release names carry most of what matters; this turns the common tags into
-  // plain labels.
-  function has(name, re) { return new RegExp('(^|[^a-z0-9])(' + re + ')([^a-z0-9]|$)', 'i').test(name); }
-  function describeRelease(r) {
-    var n = String(r.title || ''), attrs = r.attributes || {};
-    var main = [], extra = [];
-    var res = has(n, '2160p|4k|uhd') ? '4K' : has(n, '1080p') ? '1080p' : has(n, '720p') ? '720p' : has(n, '576p|480p|sd') ? 'SD' : (attrs.resolution || '');
-    if (res) main.push(res);
-    var source = has(n, 'remux') ? 'Remux' : has(n, 'web-?dl') ? 'WEB-DL' : has(n, 'web-?rip') ? 'WEBRip' :
-      has(n, 'blu-?ray|bdrip|brrip') ? 'Blu-ray' : has(n, 'web') ? 'WEB' : has(n, 'hdtv') ? 'HDTV' : '';
-    if (source) main.push(source);
-    if (has(n, 'dv|dovi|dolby[ .]?vision') || attrs.hasDV === 'true') main.push('Dolby Vision');
-    if (has(n, 'hdr10\\+|hdr10p|hdr10plus')) main.push('HDR10+');
-    else if (has(n, 'hdr10|hdr')) main.push('HDR');
-    else if (has(n, 'hlg')) main.push('HLG');
-    var codec = has(n, 'x265|h\\.?265|hevc') ? 'HEVC' : has(n, 'x264|h\\.?264|avc') ? 'H.264' : has(n, 'av1') ? 'AV1' : '';
-    if (codec) extra.push(codec);
-    // Audio tags are often glued to the channel count (DDP5.1, AAC2.0), so these
-    // only need a non-letter in front.
-    var tag = function (re) { return new RegExp('(^|[^a-z])(' + re + ')', 'i').test(n); };
-    var audio = tag('truehd') ? 'TrueHD' : tag('dts-?hd[ .]?ma') ? 'DTS-HD MA' : tag('dts[-:]?x(?![a-z])') ? 'DTS:X' :
-      tag('ddp|dd\\+|e-?ac-?3') ? 'Dolby Digital Plus' : tag('dd(?=[0-9 .]|$)|ac-?3') ? 'Dolby Digital' : tag('dts') ? 'DTS' :
-      tag('aac') ? 'AAC' : tag('flac') ? 'FLAC' : tag('opus') ? 'Opus' : '';
-    var ch = (/(^|[^0-9])([257]\.[01])([^0-9]|$)/.exec(n) || [])[2];
-    if (audio) extra.push(audio + (ch ? ' ' + ch : '') + (has(n, 'atmos') ? ' Atmos' : ''));
-    var langs = [];
-    if (has(n, 'multi')) langs.push('Multi-language');
-    if (has(n, 'dual')) langs.push('Dual audio');
-    [['french|truefrench|vff|vfq|vf2', 'French'], ['german|ger', 'German'], ['ita|italian', 'Italian'],
-     ['spa|spanish|castellano|latino', 'Spanish'], ['nordic', 'Nordic'], ['hindi', 'Hindi'], ['jpn|japanese', 'Japanese'],
-     ['kor|korean', 'Korean'], ['rus|russian', 'Russian'], ['pol|polish', 'Polish'], ['dutch|nl', 'Dutch']]
-      .forEach(function (l) { if (has(n, l[0])) langs.push(l[1]); });
-    if (!langs.length && attrs.languages) langs.push(attrs.languages);
-    var group = (/-([A-Za-z0-9]+)(\.(mkv|mp4))?$/.exec(n) || [])[1] || '';
-    var debrid = /debrid/i.test(r.serviceType || '');
-    return {
-      main: main, extra: extra, langs: langs, group: group, debrid: debrid,
-      service: debrid ? debridName(attrs.provider || attrs.debridProvider) : 'Usenet',
-      size: r.sizeBytes ? (r.sizeBytes / 1073741824).toFixed(1) + ' GB' : ''
-    };
-  }
 
-  // Debrid releases often don't say which service will provide them until
-  // they're resolved; mediastorm then uses whichever has it first.
-  function debridName(provider) {
-    var p = String(provider || '').toLowerCase().replace(/[^a-z]/g, '');
-    if (!p) return 'Debrid';
-    return { torbox: 'TorBox', realdebrid: 'Real-Debrid', rd: 'Real-Debrid', alldebrid: 'AllDebrid',
-             premiumize: 'Premiumize', debridlink: 'Debrid-Link' }[p] || provider;
-  }
 
-  var plainReason = Util.plainReason;
   var scoresSupported = null;   // whether this server has the scored search
-  // A short "why it ranks here" from mediastorm's scoring breakdown.
-  function rankingWhy(r) {
-    var b = (r && r.scoreBreakdown) || [];
-    var good = b.filter(function (x) { return x && x.points > 0 && (x.reason || x.criterion); })
-      .sort(function (p, q) { return q.points - p.points; }).slice(0, 3)
-      .map(function (x) {
-        var t = plainReason(x.reason || x.criterion).replace(/^matches preferred terms\s*/i, '').replace(/\s*\(weight \d+\)$/, '');
-        return t.length > 44 ? t.slice(0, 42) + '…' : t;
-      });
-    return good.join(' · ');
-  }
   async function renderPicker(item, episode, back) {
     Nav.onBack(back);
     var heading = esc(item.name) + (episode ? '<span>S' + episode.season + ' E' + episode.episode + (episode.title ? ', ' + esc(episode.title) : '') + '</span>' : '');
@@ -2586,15 +2424,6 @@
   }
   document.addEventListener('keydown', ssReset, true);   // any key anywhere pushes the idle clock back
 
-  // ---------- genres ----------
-  // TMDB's genres (films and series use slightly different lists), and a page
-  // of popular titles for each, loading more as you scroll.
-  var FILM_GENRES = [[28, 'Action'], [12, 'Adventure'], [16, 'Animation'], [35, 'Comedy'], [80, 'Crime'], [99, 'Documentary'],
-    [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'], [27, 'Horror'], [10402, 'Music'], [9648, 'Mystery'],
-    [10749, 'Romance'], [878, 'Science Fiction'], [53, 'Thriller'], [10752, 'War'], [37, 'Western']];
-  var SERIES_GENRES = [[10759, 'Action & Adventure'], [16, 'Animation'], [35, 'Comedy'], [80, 'Crime'], [99, 'Documentary'],
-    [18, 'Drama'], [10751, 'Family'], [10762, 'Kids'], [9648, 'Mystery'], [10764, 'Reality'], [10765, 'Sci-Fi & Fantasy'],
-    [10766, 'Soap'], [10767, 'Talk'], [10768, 'War & Politics'], [37, 'Western']];
   var genreFocus = null;   // the tile to return to
   function renderGenres() {
     Nav.onBack(function () { renderHome(); });
@@ -2694,18 +2523,6 @@
     } else await more();
   }
 
-  // ---------- streaming services ----------
-  // What's top of each service's chart right now: MDBList's Top 10 lists, the
-  // same ones the mediastorm web app uses, fetched through mediastorm.
-  var STREAMING = [
-    { id: 'netflix', name: 'Netflix', logo: 'https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png', lists: ['snoak/netflix-top-10-movies', 'snoak/netflix-top-10-shows'] },
-    { id: 'disney', name: 'Disney+', logo: 'https://image.tmdb.org/t/p/w300/1edZOYAfoyZyZ3rklNSiUpXX30Q.png', lists: ['snoak/disney-plus-top-10-movies', 'snoak/disney-plus-top-10-tv-shows'] },
-    { id: 'amazon', name: 'Amazon Prime', logo: 'https://image.tmdb.org/t/p/w300/w7HfLNm9CWwRmAMU58udl2L7We7.png', lists: ['snoak/amazon-prime-top-10-shows', 'snoak/amazon-prime-top-10-tv-shows'] },
-    { id: 'appletv', name: 'Apple TV+', logo: 'https://image.tmdb.org/t/p/w780_filter(negate,000,fff)/bngHRFi794mnMq34gfVcm9nDxN1.png', lists: ['snoak/apple-tv-top-10-movies', 'snoak/apple-tv-top-10-tv-shows'] },
-    { id: 'paramount', name: 'Paramount+', logo: 'https://image.tmdb.org/t/p/w300/fi83B1oztoS47xxcemFdPMhIzK.png', lists: ['snoak/paramount-plus-top-10-movies', 'snoak/paramount-plus-top-10-tv-shows'] },
-    { id: 'hbomax', name: 'HBO Max', logo: '', lists: ['snoak/hbo-top-10-movies-2', 'snoak/hbo-top-10-tv-shows'] },
-    { id: 'hulu', name: 'Hulu', logo: 'https://image.tmdb.org/t/p/w300/pqUTCleNUiTLAVlelGxUgWn1ELh.png', lists: ['azodath/top-hulu-movies', 'azodath/top-hulu-shows'] }
-  ];
   var STREAM_LIMIT = 50;
   var streamFocus = null;          // the service tile to return to
   var streamCache = {};            // service id -> { at, items }

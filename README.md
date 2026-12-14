@@ -228,3 +228,21 @@ The player's on-screen info shows where each stream comes from, for example
 Built with a lot of help from AI, working from mediastorm's backend code and
 API. Thanks to the mediastorm developer for the project, and for being so
 responsive to feature requests.
+
+## Development
+
+The app has no build step: `js/*.js` are plain scripts loaded by `index.html`.
+`app.js` holds the screens; `format.js`, `data.js` and `release.js` hold the
+pieces that don't depend on any screen.
+
+```
+npm install
+npx playwright install chromium
+npm run check      # lint (undefined variables and the like) + headless tests
+sh scripts/package.sh                                  # public .ipk, trailer page blank
+TRAILER_PAGE=https://example.github.io/x/trailer.html sh scripts/package.sh   # your own TV
+```
+
+`npm test` opens the app in a headless browser against a small mock of the
+mediastorm server (`tests/mock.js`) and clicks through the main screens. GitHub
+runs the same checks on every push.

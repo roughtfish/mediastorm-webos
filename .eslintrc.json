@@ -3,7 +3,7 @@
   "env": { "browser": true, "es2017": true },
   "parserOptions": { "ecmaVersion": 2018 },
   "globals": {
-    "Api": "readonly", "Nav": "readonly", "Util": "readonly", "Player": "readonly",
+    "Api": "readonly", "Data": "readonly", "Fmt": "readonly", "Release": "readonly", "Nav": "readonly", "Util": "readonly", "Player": "readonly",
     "qrcode": "readonly", "PalmServiceBridge": "readonly"
   },
   "rules": {
