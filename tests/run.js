@@ -52,7 +52,7 @@ let browser;
     assert.ok(!(await text(page, '.svc-tile')).includes('Crunchyroll'));
     await page.click('[data-svc="netflix"]');
     await page.waitForSelector('#svc-rows .row');
-    assert.deepStrictEqual(await text(page, '#svc-rows h2'), ['Top 10 Movies', 'Top 10 Shows']);
+    assert.deepStrictEqual((await text(page, '#svc-rows h2')).slice(0, 2), ['Top 10 Movies', 'Top 10 Shows']);
     assert.strictEqual(await focused(page), '0');
     await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(150);
@@ -63,7 +63,7 @@ let browser;
     assert.ok(st.lists.some((u) => /netflix-top-10-movies/.test(u)), 'asked for the Netflix movies list');
   });
 
-  await test('Reviews button opens QR codes: IMDb direct reviews + Rotten Tomatoes search', async (page) => {
+  await test('Reviews button opens QR codes for IMDb, Rotten Tomatoes, Metacritic and Letterboxd', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
     await page.click('#home-streaming');
@@ -73,10 +73,11 @@ let browser;
     await page.waitForSelector('.reviews-btn');
     await page.click('.reviews-btn');
     await page.waitForSelector('.qr-panel');
-    assert.strictEqual((await page.$$('.qr-panel svg')).length, 2);
+    assert.strictEqual((await page.$$('.qr-panel svg')).length, 4, 'IMDb, Rotten Tomatoes, Metacritic and (films) Letterboxd');
     // The mock title carries imdbId tt0133093, so the IMDb code must be the direct reviews page.
     const labels = await text(page, '.qr-panel .muted');
-    assert.deepStrictEqual(labels, ['reviews', 'search']);
+    assert.deepStrictEqual(labels, ['reviews', 'search', 'search', 'film page']);
+    assert.deepStrictEqual(await text(page, '.qr-panel strong'), ['IMDb', 'Rotten Tomatoes', 'Metacritic', 'Letterboxd']);
     await page.keyboard.press('Escape');
     await page.waitForSelector('.qr-panel', { state: 'detached' });
   });
@@ -193,6 +194,87 @@ let browser;
     assert.strictEqual(r.time, '1h 2m');
     assert.strictEqual(r.debrid, 'TorBox');
     assert.deepStrictEqual(r.data, [7, '1.20.0']);
+  });
+
+  await test('Info panel: says so when a lower resolution plays although 4K was lined up', async (page) => {
+    await page.goto(APP);
+    const out = await page.evaluate(() => {
+      const mk = (name, path, state, extra) => Object.assign({ name, path, state, serviceType: path.indexOf('/debrid/') === 0 ? 'debrid' : 'usenet', result: { title: name, attributes: {} } }, extra || {});
+      const hd = mk('Show.S01E01.1080p.WEB.h264-GRP', '/debrid/torbox/x', 'ok', { info: { height: 1080 }, fileSize: 2.5e9 });
+      const uhd = mk('Show.S01E01.2160p.WEB-DL.DDP5.1.DV.H.265-GRP', '/usenet/y', 'bad', { why: 'mediastorm couldn\'t prepare that.' });
+      const uhd2 = mk('Show.S01E01.2160p.WEB-DL.H.265-OTHER', '/usenet/z', 'ok');
+      return {
+        lower: Player.infoHtml({ current: hd, candidates: [uhd, uhd2, hd] }),
+        fourK: Player.infoHtml({ current: uhd2, candidates: [uhd2, hd] }),
+        single: Player.infoHtml({ current: hd, candidates: [hd] })
+      };
+    });
+    assert.ok(/Playing 1080p although 2 4K releases were lined up/.test(out.lower), 'warns about skipped 4K');
+    assert.ok(/Lined up by mediastorm: 3, 2 in 4K/.test(out.lower));
+    assert.ok(/Couldn&#39;t play/.test(out.lower) && /Ready, ranked lower/.test(out.lower));
+    assert.ok(/2\.5 GB/.test(out.lower) && /TorBox/.test(out.lower));
+    assert.ok(!/although/.test(out.fourK), 'no warning when 4K is what plays');
+    assert.ok(!/Lined up by mediastorm/.test(out.single), 'no list for a single release');
+  });
+
+  await test('Choose release: header counts the 4K releases and marks them', async (page) => {
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.click('#home-streaming');
+    await page.click('[data-svc="netflix"]');
+    await page.waitForSelector('#svc-rows [data-t="0"]');
+    await page.focus('#svc-rows [data-t="0"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.more-btn');
+    await page.click('button:text-is("Choose release")');
+    await page.waitForSelector('.release');
+    assert.strictEqual((await text(page, '#picker-status'))[0], '4 releases, 2 in 4K (1 usable), 1 filtered out by your mediastorm settings.');
+    assert.strictEqual((await page.$$('.release .tags b.k4')).length, 2);
+  });
+
+  await test('Streaming Services: UK popular and new-in-the-last-month rows are added after the Top 10s', async (page, st) => {
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.click('#home-streaming');
+    await page.click('[data-svc="netflix"]');
+    await page.waitForFunction(() => document.querySelectorAll('#svc-rows h2').length === 6);
+    assert.deepStrictEqual(await text(page, '#svc-rows h2'), ['Top 10 Movies', 'Top 10 Shows',
+      'Popular in the UK: films', 'Popular in the UK: shows', 'New in the last month: films', 'New in the last month: shows']);
+    assert.strictEqual(st.discover.length, 4);
+    assert.ok(st.discover.every((d) => /watch_region=GB/.test(d.q) && /with_watch_providers=8%7C1796/.test(d.q)), 'UK region and Netflix providers');
+    assert.ok(st.discover.filter((d) => /today-30d/.test(d.q)).length === 2);
+    // Open a title from an extra row and come back: the rows are still there and numbering still lines up.
+    const last = await page.$$eval('#svc-rows [data-t]', (e) => e.length - 1);
+    await page.focus('#svc-rows [data-t="' + last + '"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#actions');
+    assert.ok(st.requests.some((r) => /titleId=d-new-tv2/.test(r)), 'opened the card that was clicked (the last one, in the last row)');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#svc-rows h2');
+    await page.waitForFunction(() => document.querySelectorAll('#svc-rows h2').length === 6);
+    assert.strictEqual(await focused(page), String(last), 'focus returns to the same card');
+  });
+
+  await test('Streaming Services: a server without TMDB discover still shows the Top 10s, quietly', async (page, st) => {
+    st.discoverFails = true;
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.click('#home-streaming');
+    await page.click('[data-svc="netflix"]');
+    await page.waitForSelector('#svc-rows .row');
+    await page.waitForTimeout(500);
+    assert.deepStrictEqual(await text(page, '#svc-rows h2'), ['Top 10 Movies', 'Top 10 Shows']);
+  });
+
+  await test('Streaming Services: Hulu has no UK rows (not available there)', async (page, st) => {
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.click('#home-streaming');
+    await page.click('[data-svc="hulu"]');
+    await page.waitForSelector('#svc-rows .row');
+    await page.waitForTimeout(500);
+    assert.strictEqual(st.discover.length, 0);
+    assert.deepStrictEqual(await text(page, '#svc-rows h2'), ['Top 10 Movies', 'Top 10 Shows']);
   });
 
   await browser.close();

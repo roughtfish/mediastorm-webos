@@ -1516,9 +1516,13 @@
       return '<div class="qr-panel"><div class="qr-code">' + qrSvg(url) + '</div><strong>' + esc(label) + '</strong>' +
         (note ? '<span class="muted">' + esc(note) + '</span>' : '') + '</div>';
     }
-    var m = Modal.open('<div class="box reviews-box"><h2>' + esc(item.name) + ' · reviews</h2>' +
+    // Letterboxd links straight to a film by its IMDb ID, but only covers films.
+    var panels = [panel('IMDb', imdb, id ? 'reviews' : 'search'), panel('Rotten Tomatoes', rt, 'search'),
+                  panel('Metacritic', 'https://www.metacritic.com/search/' + en(item.name) + '/', 'search')];
+    if (id && item.kind === 'movie') panels.push(panel('Letterboxd', 'https://letterboxd.com/imdb/' + en(id) + '/', 'film page'));
+    var m = Modal.open('<div class="box reviews-box' + (panels.length > 3 ? ' wide' : '') + '"><h2>' + esc(item.name) + ' · reviews</h2>' +
       '<p class="muted">Point your phone’s camera at a code to open it.</p>' +
-      '<div class="qr-row">' + panel('IMDb', imdb, id ? 'reviews' : 'search') + panel('Rotten Tomatoes', rt, 'search') + '</div>' +
+      '<div class="qr-row' + (panels.length > 3 ? ' many' : '') + '">' + panels.join('') + '</div>' +
       '<div class="actions"><button class="btn primary" data-focus id="reviews-close">Close</button></div></div>', { className: 'reviews' });
     m.box.querySelector('#reviews-close').addEventListener('click', m.close);
     Nav.focus(m.box.querySelector('#reviews-close'));
@@ -2317,14 +2321,19 @@
     drawList(ordered);
     function drawList(ordered) {
       var passed = ordered.filter(function (r) { return r.filterStatus !== 'filtered'; }).length;
+      // How many are 4K (and how many of those your settings would actually use),
+      // so a 1080p pick that skipped a 4K one is easy to spot.
+      var uhd = ordered.filter(function (r) { return describeRelease(r).main.indexOf('4K') !== -1; });
+      var uhdOk = uhd.filter(function (r) { return r.filterStatus !== 'filtered'; }).length;
       document.getElementById('picker-status').textContent = ordered.length + (ordered.length === 1 ? ' release' : ' releases') +
-        (passed < ordered.length ? ', ' + (ordered.length - passed) + ' of them filtered out by your mediastorm settings' : '') + '.';
+        (uhd.length ? ', ' + uhd.length + ' in 4K' + (uhdOk < uhd.length ? ' (' + uhdOk + ' usable)' : '') : ', none in 4K') +
+        (passed < ordered.length ? ', ' + (ordered.length - passed) + ' filtered out by your mediastorm settings' : '') + '.';
 
       var box = document.getElementById('picker-list');
       box.innerHTML = ordered.map(function (r, i) {
         var d = describeRelease(r);
         var filtered = r.filterStatus === 'filtered';
-        var tags = d.main.map(function (t) { return '<b>' + esc(t) + '</b>'; }).join('');
+        var tags = d.main.map(function (t) { return '<b' + (t === '4K' ? ' class="k4"' : '') + '>' + esc(t) + '</b>'; }).join('');
         var meta = [d.service, d.size].concat(d.extra, d.langs, d.group ? [d.group] : []).filter(Boolean)
           .map(function (t) { return '<i>' + esc(t) + '</i>'; }).join('');
         return '<button class="release' + (filtered ? ' filtered' : '') + (d.debrid ? ' debrid' : '') + '" data-focus data-r="' + i + '">' +
@@ -2615,17 +2624,71 @@
       return list.length ? '<section class="row"><h2>' + esc(title) + '</h2><div class="row-track">' +
         list.map(function (it) { return Cards.poster(it, n++); }).join('') + '</div></section>' : '';
     }
+    // Wires up cards that have no click handler yet (so rows added later work too).
+    function wire() {
+      rowsEl.querySelectorAll('[data-t]').forEach(function (c) {
+        if (c._wired) return;
+        c._wired = true;
+        var i = +c.getAttribute('data-t');
+        c.addEventListener('click', function () {
+          state.focus = i;
+          openTitle(shown[i], function () { renderService(svc, state); });
+        });
+      });
+      Cards.paintWatched(rowsEl);
+    }
+    // Extra rows from TMDB for this service in the UK: what's popular on it
+    // here, and what came out in the last 30 days. Added after the Top 10s so
+    // they never hold the screen up; a server that can't do them just shows none.
+    function addExtras(extras) {
+      if (!extras.length || !document.body.contains(rowsEl)) return;
+      var html = extras.map(function (x) {
+        shown = shown.concat(x.items);   // same order as the cards' numbering, so data-t indexes line up
+        return row(x.title, x.items);
+      }).join('');
+      rowsEl.insertAdjacentHTML('beforeend', html);
+      wire();
+    }
     rowsEl.innerHTML = row('Top 10 Movies', films) + row('Top 10 Shows', shows) ||
       '<p class="muted" style="margin-left:var(--pad)">Nothing in the ' + esc(svc.name) + ' lists right now.</p>';
-    rowsEl.querySelectorAll('[data-t]').forEach(function (c) {
-      var i = +c.getAttribute('data-t');
-      c.addEventListener('click', function () {
-        state.focus = i;
-        openTitle(shown[i], function () { renderService(svc, state); });
-      });
-    });
-    Cards.paintWatched(rowsEl);
+    wire();
+    var cachedExtras = svc.tmdb && cachedExtraRows(svc);
+    if (cachedExtras) addExtras(cachedExtras);   // coming back from a title: put the rows back before restoring focus
     Nav.focus(rowsEl.querySelector('[data-t="' + state.focus + '"]') || rowsEl.querySelector('[data-t]') || document.getElementById('go-home'));
+    if (svc.tmdb && !cachedExtras) loadExtras(svc).then(addExtras);
+  }
+  function cachedExtraRows(svc) {
+    var hit = streamCache[svc.id + ':extras'];
+    return hit && Date.now() - hit.at < STREAM_TTL ? hit.rows : null;
+  }
+  // [title, media type, extra filters] for each extra row.
+  var STREAM_REGION = 'GB';
+  var STREAM_RECENT_DAYS = 30;
+  function extraSpecs(svc) {
+    var base = 'watch_region=' + STREAM_REGION + '&with_watch_providers=' + encodeURIComponent(svc.tmdb) +
+      '&with_watch_monetization_types=' + encodeURIComponent('flatrate|ads');
+    function recent(key) { return '&' + key + '.gte=today-' + STREAM_RECENT_DAYS + 'd&' + key + '.lte=today&date_timezone=Europe/London'; }
+    return [
+      { title: 'Popular in the UK: films', media: 'movie', q: base },
+      { title: 'Popular in the UK: shows', media: 'tv', q: base },
+      { title: 'New in the last month: films', media: 'movie', q: base + recent('release_date') },
+      { title: 'New in the last month: shows', media: 'tv', q: base + recent('first_air_date') }
+    ];
+  }
+  async function loadExtras(svc) {
+    var cached = cachedExtraRows(svc);
+    if (cached) return cached;
+    var got = await Promise.all(extraSpecs(svc).map(function (x) {
+      return Api.tmdbDiscover(profile.id, x.media, x.q, 20, svc.name).then(function (r) {
+        var seen = {};
+        var items = ((r && r.items) || []).map(function (y) { return y && y.title ? fromTitle(y.title) : null; })
+          .filter(function (it) { return it && !seen[it.titleId] && (seen[it.titleId] = true); });
+        return { title: x.title, items: items };
+      }, function () { return { title: x.title, items: [] }; });
+    }));
+    var rows = got.filter(function (x) { return x.items.length; });
+    streamCache[svc.id + ':extras'] = { at: Date.now(), rows: rows };
+    return rows;
   }
 
   // ---------- a library's full list ----------

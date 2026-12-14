@@ -5,7 +5,8 @@ var Nav = (function () {
   'use strict';
 
   var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 461, ESC: 27, BACKSPACE: 8,
-              PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412 };
+              PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412,
+              INFO: 457, YELLOW: 405 };
 
   var scope = document;       // where focusable elements are looked for
   var backHandler = null;

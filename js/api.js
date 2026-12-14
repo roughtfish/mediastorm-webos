@@ -122,6 +122,13 @@ var Api = (function () {
         '&offset=0&hideUnreleased=false&hideWatched=false&name=' + enc(name) + '&lite=true&artworkLimit=' + enc(limit) +
         '&filterMediaType=all&includeUnwatchedCounts=false&watchStatus=all&sortBy=default&sortDirection=desc&ratingSource=imdb&homeView=all');
     },
+    // A TMDB discover query (e.g. what's popular on a service in one country)
+    // as a list, through mediastorm. Newer servers only; callers treat an error as "no row".
+    tmdbDiscover: function (userId, mediaType, discoverQuery, limit, name) {
+      return call('GET', '/users/' + enc(userId) + '/display-list?source=tmdb-list&sourceType=custom-discover&mediaType=' + enc(mediaType) +
+        '&discoverQuery=' + enc(discoverQuery) + '&sort=popularity.desc&limit=' + enc(limit) + '&offset=0&hideUnreleased=true&hideWatched=false&name=' + enc(name) +
+        '&lite=true&artworkLimit=' + enc(limit) + '&filterMediaType=all&includeUnwatchedCounts=false&watchStatus=all&sortBy=default&sortDirection=desc&ratingSource=imdb&homeView=all');
+    },
     libraries: function () { return call('GET', '/library/libraries'); },
     libraryGroups: function (libraryId, limit, offset) {
       return call('GET', '/library/libraries/' + enc(libraryId) + '/groups?limit=' + enc(limit) +

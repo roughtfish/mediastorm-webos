@@ -12,7 +12,10 @@ What changed in each version of mediastorm for LG webOS, newest first.
 - Server settings on the "Who's watching?" screen, to change the server
   address or trailer page without signing out first. Changing the server
   signs the TV out so you can sign in to the new one.
-- A Reviews button on film and series pages. It shows QR codes for the title's IMDb reviews and a Rotten Tomatoes search; scan one with your phone to read the reviews there.
+- A Reviews button on film and series pages. It shows QR codes for the title's IMDb reviews, Rotten Tomatoes, Metacritic and (for films) Letterboxd; scan one with your phone to read the reviews there. IMDb and Letterboxd go straight to the title; Rotten Tomatoes and Metacritic open a search.
+- Playback: press Info (or Yellow) for a panel on what's playing (release name, picture, source, size) and the other releases mediastorm lined up. If 4K releases were lined up but a lower resolution is playing, it says so and why each 4K one wasn't used.
+- Choose release: the header now counts the 4K releases (and how many your settings would use), and 4K releases are tagged in gold.
+- Streaming Services: each service also shows what's popular on it in the UK and what came out in the last month, as extra rows under the Top 10s. These need a mediastorm server that supports TMDB discover lists; if yours doesn't, the rows are just left out. Hulu isn't available in the UK, so it keeps only its Top 10s.
 - Fixed "Couldn't change that: watchedSet is not defined" when marking a
   film as watched or unwatched. The change itself went through, but the error
   showed and the ✓ didn't refresh.

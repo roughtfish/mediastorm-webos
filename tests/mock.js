@@ -5,7 +5,7 @@ const T = (id, name, mediaType, extra) => Object.assign({
 }, extra || {});
 
 async function mockServer(page) {
-  const state = { lists: [], requests: [], watchedCalls: [], watchedEpisodes: {} };
+  const state = { lists: [], requests: [], watchedCalls: [], watchedEpisodes: {}, discover: [], discoverFails: false };
   // Nothing outside the mock is reachable in tests (and artwork isn't needed).
   await page.route('**/*', (route) => {
     const u = route.request().url();
@@ -18,7 +18,20 @@ async function mockServer(page) {
     state.requests.push(req.method() + ' ' + p + u.search);
     let body = {};
     if (p.endsWith('/users')) body = [{ id: 'p1', name: 'Mark' }, { id: 'p2', name: 'Sam' }];
-    else if (p.includes('/display-list')) {
+    else if (p.includes('/indexers/search')) {
+      const rel = (title, extra) => Object.assign({ title, serviceType: 'usenet', attributes: {}, filterStatus: 'passed' }, extra || {});
+      body = { results: [
+        rel('Film.1.2024.2160p.WEB-DL.DDP5.1.DV.H.265-AAA'),
+        rel('Film.1.2024.2160p.WEB-DL.H.265-BBB', { filterStatus: 'filtered', filterReason: 'Too large' }),
+        rel('Film.1.2024.1080p.WEB-DL.H.264-CCC'),
+        rel('Film.1.2024.720p.WEBRip.x264-DDD')] };
+    } else if (p.includes('/display-list') && u.searchParams.get('source') === 'tmdb-list') {
+      const media = u.searchParams.get('mediaType'), q = u.searchParams.get('discoverQuery');
+      state.discover.push({ media, q });
+      if (state.discoverFails) return route.fulfill({ status: 404, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: 'not found' });
+      const tag = /release_date|first_air_date/.test(q) ? 'new' : 'pop';
+      body = { items: [1, 2].map((i) => ({ title: T('d-' + tag + '-' + media + i, (tag === 'new' ? 'New ' : 'Popular ') + (media === 'movie' ? 'Film ' : 'Show ') + i, media === 'movie' ? 'movie' : 'series') })) };
+    } else if (p.includes('/display-list')) {
       const url = u.searchParams.get('url'); state.lists.push(url);
       const movie = /movies/.test(url);
       body = { items: [1, 2, 3].map((i) => ({ title: T((movie ? 'm' : 's') + i, (movie ? 'Film ' : 'Show ') + i, movie ? 'movie' : 'series') })) };

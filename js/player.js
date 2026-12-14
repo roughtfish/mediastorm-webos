@@ -1083,7 +1083,7 @@ var Player = (function () {
   var skipNow = null;   // the stretch the Skip button is offering
   function updateSkip() {
     var t = s, c = t && t.current, at = video.currentTime, k = null;
-    if (c && c.skips && !upNext && !scrub && !Audio.isOpen() && !Cast.isOpen()) {
+    if (c && c.skips && !upNext && !scrub && !Audio.isOpen() && !Cast.isOpen() && !Info.isOpen()) {
       k = c.skips.filter(function (x) { return at >= x.start && at < x.end - 2 && x.dismissed !== true; })[0] || null;
     }
     if (k === skipNow) return;
@@ -1472,6 +1472,64 @@ var Player = (function () {
     }
     return { show: show, key: key, close: function () { if (open) close(); }, isOpen: function () { return open; } };
   })();
+  // A panel of what's playing and what else mediastorm lined up, opened with
+  // Info (or Yellow). Mostly there to answer "why this one?": if 4K releases
+  // were lined up but a 1080p one is playing, it says so and why each 4K one
+  // wasn't used.
+  function fmtGB(bytes) { return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.round(bytes / 1e6) + ' MB'; }
+  function relLabels(c) { return Release.describe({ title: c.name || '', attributes: (c.result && c.result.attributes) || {} }); }
+  function candStatus(t, c) {
+    if (c === t.current) return 'Playing';
+    if (c.state === 'bad') return 'Couldn\'t play' + (c.why ? ': ' + c.why.replace(/^mediastorm /, '') : '');
+    if (c.state === 'p7') return 'Dolby Vision profile 7, avoided';
+    if (c.state === 'ok') return 'Ready, ranked lower';
+    if (c.state === 'pending') return 'Being checked';
+    return 'Ranked lower, not needed';
+  }
+  // Pure: builds the panel's HTML from a session token, so it can be checked without a TV.
+  function infoHtml(t) {
+    var c = t && t.current;
+    if (!c) return '';
+    var info = c.info || {}, res = resLabel(info.height), hdr = hdrLabel(info), badge = sourceBadge(c.path);
+    var html = '<h3>This release</h3>' +
+      '<div class="info-row"><span>Release</span><b>' + escHtml(c.name || 'Unknown') + '</b></div>' +
+      '<div class="info-row"><span>Picture</span><b>' + escHtml([res, hdr].filter(Boolean).join('  ·  ') || 'Not reported') + '</b></div>' +
+      '<div class="info-row"><span>Source</span><b><b class="svc-badge svc-' + badge.cls + '">' + escHtml(badge.abbr) + '</b> ' + escHtml(sourceWhat(c.path)) + '</b></div>' +
+      (c.fileSize ? '<div class="info-row"><span>Size</span><b>' + escHtml(fmtGB(c.fileSize)) + '</b></div>' : '');
+    var list = t.candidates || [];
+    if (list.length > 1) {
+      var is4k = function (x) { return relLabels(x).main.indexOf('4K') !== -1; };
+      var fourK = list.filter(is4k), playing4k = res === '2160p' || is4k(c);
+      html += '<h3 class="next">Lined up by mediastorm: ' + list.length + (fourK.length ? ', ' + fourK.length + ' in 4K' : ', none in 4K') + '</h3>';
+      if (fourK.length && !playing4k) {
+        html += '<div class="info-note warn">Playing ' + escHtml(res || 'a lower resolution') + ' although ' + fourK.length + ' 4K release' +
+          (fourK.length === 1 ? ' was' : 's were') + ' lined up. See the list for why each wasn\'t used.</div>';
+      }
+      html += '<ul class="info-list">' + list.slice(0, 8).map(function (x) {
+        var b = serviceBadge(x), d = relLabels(x);
+        return '<li' + (x === c ? ' class="now"' : '') + '><b class="svc-badge svc-' + b.cls + '">' + escHtml(b.abbr) + '</b>' +
+          '<span>' + escHtml(d.main.join(' · ') || shortName(x.name || 'release')) + '</span><span class="st">' + escHtml(candStatus(t, x)) + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    return html;
+  }
+  var Info = (function () {
+    var open = false;
+    function close() { open = false; $('info-panel').className = ''; showOsd(); }
+    function show() {
+      var h = infoHtml(s);
+      if (!h) return;
+      $('info-panel').innerHTML = h + '<div class="info-hint">Press any button to close</div>';
+      $('info-panel').className = 'on';
+      open = true;
+      showOsd();
+    }
+    function key(k) {
+      if (k === KEY.PLAY || k === KEY.PLAYPAUSE) { close(); video.play(); }
+      else close();
+    }
+    return { show: show, key: key, close: function () { if (open) close(); }, isOpen: function () { return open; } };
+  })();
   var escHtml = Util.esc;
 
   // Player keys take priority while it's open.
@@ -1491,6 +1549,7 @@ var Player = (function () {
       else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE || k === KEY.STOP) exit();
       return true;
     }
+    if (Info.isOpen()) { Info.key(k); return true; }
     if (Audio.isOpen()) { Audio.key(k); return true; }
     if (Cast.isOpen()) { Cast.key(k); return true; }
     if (scrub) {
@@ -1510,6 +1569,7 @@ var Player = (function () {
     else if (k === KEY.FF) seek(30, 30, k, e.repeat);
     else if (k === KEY.DOWN) Audio.open();
     else if (k === KEY.UP && s && s.cast) Cast.show();
+    else if (k === KEY.INFO || k === KEY.YELLOW) Info.show();
     else showOsd();
     return true;
   });
@@ -1521,5 +1581,5 @@ var Player = (function () {
     if (document.hidden && s && s.current) { video.pause(); sendProgress(s, true); }
   });
 
-  return { start: start, stop: exit, get active() { return Boolean(s); } };
+  return { start: start, stop: exit, get active() { return Boolean(s); }, infoHtml: infoHtml };
 })();
