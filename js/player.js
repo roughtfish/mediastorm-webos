@@ -163,7 +163,10 @@ var Player = (function () {
     return '';
   }
   // The usual marketing name for a vertical resolution, not the raw pixel count.
-  function resLabel(height) {
+  // Goes by width first: widescreen films have the black bars cropped off, so a
+  // 3840-wide 4K picture can be only ~1600 tall (and would read as 1080p by height).
+  function resLabel(height, width) {
+    if (width) return (width >= 3000 ? '2160p' : width >= 1800 ? '1080p' : width >= 1200 ? '720p' : height ? height + 'p' : '');
     if (!height) return '';
     return (height >= 2000 ? '2160p' : height >= 1000 ? '1080p' : height >= 700 ? '720p' : height + 'p');
   }
@@ -491,7 +494,7 @@ var Player = (function () {
     // player the instant a release passes its check. Long enough to actually
     // read, even when checking itself was fast (cached, single candidate).
     if (!token.current && c.info) {
-      prepLine('Found it — ' + [resLabel(c.info.height), hdrLabel(c.info)].filter(Boolean).join('  ·  '));
+      prepLine('Found it — ' + [resLabel(c.info.height, c.info.width), hdrLabel(c.info)].filter(Boolean).join('  ·  '));
       prepCandidates(token);
       await new Promise(function (r) { setTimeout(r, 1500); });
       if (s !== token) return;
@@ -519,7 +522,7 @@ var Player = (function () {
     $('player').className = 'on';
     $('osd-title').textContent = token.item.name;
     $('osd-sub').textContent = [token.episode ? episodeCode(token.episode) + (token.episode.title ? '  ' + token.episode.title : '') : '',
-                                [resLabel(c.info && c.info.height), hdrLabel(c.info)].filter(Boolean).join('  ·  ')].filter(Boolean).join('    ');
+                                [resLabel(c.info && c.info.height, c.info && c.info.width), hdrLabel(c.info)].filter(Boolean).join('  ·  ')].filter(Boolean).join('    ');
     $('osd-release').textContent = c.name || '';
     var srcBadge = sourceBadge(c.path);
     $('osd-source').innerHTML = '<b class="svc-badge svc-' + srcBadge.cls + '">' + Util.esc(srcBadge.abbr) + '</b> ' + Util.esc(sourceLabel(c.path, url));
@@ -1490,7 +1493,7 @@ var Player = (function () {
   function infoHtml(t) {
     var c = t && t.current;
     if (!c) return '';
-    var info = c.info || {}, res = resLabel(info.height), hdr = hdrLabel(info), badge = sourceBadge(c.path);
+    var info = c.info || {}, res = resLabel(info.height, info.width), hdr = hdrLabel(info), badge = sourceBadge(c.path);
     var html = '<h3>This release</h3>' +
       '<div class="info-row"><span>Release</span><b>' + escHtml(c.name || 'Unknown') + '</b></div>' +
       '<div class="info-row"><span>Picture</span><b>' + escHtml([res, hdr].filter(Boolean).join('  ·  ') || 'Not reported') + '</b></div>' +

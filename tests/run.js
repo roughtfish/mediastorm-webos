@@ -217,6 +217,27 @@ let browser;
     assert.ok(!/Lined up by mediastorm/.test(out.single), 'no list for a single release');
   });
 
+  await test('Info panel: widescreen 4K (cropped height) is labelled 2160p, not 1080p', async (page) => {
+    await page.goto(APP);
+    const out = await page.evaluate(() => {
+      const mk = (name, info) => ({ name, path: '/usenet/a', state: 'ok', serviceType: 'usenet', result: { title: name, attributes: {} }, info });
+      const row = (c) => (Player.infoHtml({ current: c, candidates: [c] }).match(/Picture<\/span><b>([^<]*)</) || [])[1];
+      return {
+        scope4k: row(mk('Film.2160p.UHD.BluRay', { width: 3840, height: 1604 })),
+        flat4k: row(mk('Film.2160p', { width: 3840, height: 2160 })),
+        scope1080: row(mk('Film.1080p', { width: 1920, height: 804 })),
+        hd1080: row(mk('Film.1080p', { width: 1920, height: 1080 })),
+        scope720: row(mk('Film.720p', { width: 1280, height: 536 })),
+        noWidth: row(mk('Film.1080p', { height: 1080 }))
+      };
+    });
+    assert.ok(/^2160p/.test(out.scope4k), out.scope4k);
+    assert.ok(/^2160p/.test(out.flat4k));
+    assert.ok(/^1080p/.test(out.scope1080) && /^1080p/.test(out.hd1080));
+    assert.ok(/^720p/.test(out.scope720));
+    assert.ok(/^1080p/.test(out.noWidth));
+  });
+
   await test('Choose release: header counts the 4K releases and marks them', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
