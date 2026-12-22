@@ -518,10 +518,9 @@
       // So clicking the card lands straight on this episode, the same as a
       // New episodes card, instead of just opening the series page.
       focusEp: next ? { season: next.season, episode: next.episode } : null,
-      // Episodes left, from the server's own counts (none until it has worked
-      // out the series' total, in which case there's simply no badge).
-      watchState: !isMovie && it.totalEpisodeCount > 0 && it.watchedEpisodeCount > 0 ? 'partial' : '',
-      unwatched: !isMovie && it.totalEpisodeCount > 0 ? Math.max(0, it.totalEpisodeCount - (it.watchedEpisodeCount || 0)) : null
+      // Filled in on the home screen once the series' episode list is known:
+      // how many are left in the season you're on.
+      watchState: '', unwatched: null
     };
   }
   function fromWatchlist(it) {
@@ -1002,6 +1001,31 @@
     document.getElementById('home-genres').addEventListener('click', function () { renderGenres(); });
     document.getElementById('home-streaming').addEventListener('click', function () { renderStreaming(); });
     document.getElementById('home-profile').addEventListener('click', function () { renderProfiles(); });
+    // Continue watching: "N left" is the episodes still to watch in the season
+    // you're on (this one included), counted from the series' episode list a
+    // couple of cards at a time so the home screen never waits for it.
+    (function fillSeasonLeft() {
+      var todo = [].slice.call(document.querySelectorAll('#home .card.wide')).map(function (c) { return { c: c, item: all[+c.getAttribute('data-i')] }; })
+        .filter(function (x) { return x.item && x.item.kind === 'series' && x.item.next && /^cw:/.test(x.item.key) && x.item.unwatched == null; });
+      var today = new Date().toISOString().slice(0, 10);
+      function one() {
+        var x = todo.shift();
+        if (!x) return;
+        seriesDetailsCached(x.item).then(function (d) {
+          if (!d || d.error || !d.seasons || !document.body.contains(x.c)) return;
+          var n = 0;
+          d.seasons.forEach(function (se) {
+            if (se.number !== x.item.next.season) return;
+            (se.episodes || []).forEach(function (e) {
+              if (e.episodeNumber >= x.item.next.episode && !(e.airedDate && String(e.airedDate).slice(0, 10) > today)) n++;
+            });
+          });
+          x.item.unwatched = n;
+          if (n > 0) { x.item.watchState = 'partial'; x.c.insertAdjacentHTML('beforeend', Cards.leftBadge(x.item)); }
+        }).then(one, one);
+      }
+      one(); one();
+    })();
     if (homeData.failed) toast('Some rows couldn\'t be loaded. Press Back and pick your profile again to retry.', 'warn');
 
     var heroTimer = null, heroFront = 'a';

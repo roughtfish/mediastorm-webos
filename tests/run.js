@@ -255,13 +255,15 @@ let browser;
     assert.ok(withBadge.length >= 1 && withBadge.every((c) => c.left === '4'), JSON.stringify(svc));
   });
 
-  await test('Continue watching cards show episodes left when the server knows the total', async (page) => {
+  await test('Continue watching cards show episodes left in the season you are on', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
     await page.waitForSelector('.row');
+    await page.waitForSelector('.card.wide i.left');
     const cw = await page.evaluate(() => [...document.querySelectorAll('.card.wide')].map((c) => ({ t: c.textContent, left: (c.querySelector('i.left') || {}).textContent || '' })));
-    assert.strictEqual(cw.find((c) => /Continue Show/.test(c.t)).left, '7');
-    assert.strictEqual(cw.find((c) => /No Count/.test(c.t)).left, '', 'no total known: no badge');
+    // Season 1 has episodes 2 and 3 still to watch; the server's whole-show count (37) is not used.
+    assert.strictEqual(cw.find((c) => /Continue Show/.test(c.t)).left, '2');
+    assert.strictEqual(cw.find((c) => /Caught Up/.test(c.t)).left, '', 'nothing aired left in the season: no badge');
   });
 
   await test('Choose release: header counts the 4K releases and marks them', async (page) => {

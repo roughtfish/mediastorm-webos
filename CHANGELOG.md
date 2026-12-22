@@ -4,7 +4,7 @@ What changed in each version of mediastorm for LG webOS, newest first.
 
 ## 1.20.0 (2026-12-04)
 
-- Continue watching cards show how many episodes are left too, when the server knows the series' total.
+- Continue watching cards show how many episodes are left in the season you're on.
 - A new Streaming Services button on the home screen, next to Genres. It opens a
   grid of services (Netflix, Disney+, Amazon Prime, Apple TV+, Paramount+,
   HBO Max, Hulu); pick one to see what's currently top of its

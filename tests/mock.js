@@ -60,8 +60,8 @@ async function mockServer(page) {
       { id: 'w2', mediaType: 'series', name: 'Untouched Show', year: 2021, posterUrl: '', watchState: 'none', unwatchedCount: 12 },
       { id: 'w3', mediaType: 'movie', name: 'Watchlist Film', year: 2022, posterUrl: '' }];
     else if (/\/history\/continue$/.test(p)) body = [
-      { seriesId: 'tvdb:series:cw1', seriesTitle: 'Continue Show', year: 2020, posterUrl: '', nextEpisode: { seasonNumber: 1, episodeNumber: 4, title: 'Four' }, lastWatched: { seasonNumber: 1, episodeNumber: 3 }, resumePercent: 40, watchedEpisodeCount: 3, totalEpisodeCount: 10 },
-      { seriesId: 'tvdb:series:cw2', seriesTitle: 'No Count Show', year: 2020, posterUrl: '', nextEpisode: { seasonNumber: 1, episodeNumber: 2, title: 'Two' }, lastWatched: { seasonNumber: 1, episodeNumber: 1 }, resumePercent: 10 }];
+      { seriesId: 'tvdb:series:cw1', seriesTitle: 'Continue Show', year: 2020, posterUrl: '', nextEpisode: { seasonNumber: 1, episodeNumber: 2, title: 'Two' }, lastWatched: { seasonNumber: 1, episodeNumber: 1 }, resumePercent: 40, watchedEpisodeCount: 3, totalEpisodeCount: 40 },
+      { seriesId: 'tvdb:series:cw2', seriesTitle: 'Caught Up Show', year: 2020, posterUrl: '', nextEpisode: { seasonNumber: 2, episodeNumber: 2, title: 'Two' }, lastWatched: { seasonNumber: 2, episodeNumber: 1 }, resumePercent: 10 }];
     else if (/libraries|watchlist|continue|history|calendar|similar|watched/.test(p)) body = [];
     else if (p.includes('top')) body = { items: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
