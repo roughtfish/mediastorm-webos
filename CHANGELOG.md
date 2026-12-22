@@ -21,6 +21,7 @@ What changed in each version of mediastorm for LG webOS, newest first.
   showed and the ✓ didn't refresh.
 - Fixed the "In <collection>" row on a film's page failing to draw for films that belong to a collection.
 - A trailer page address typed without https:// now has it added, instead of failing with error 6.
+- Series posters (your watchlist, streaming service rows) now show a small number for how many episodes you have left, but only on shows you've started and not finished. It appears when mediastorm has the count to hand.
 - Fixed widescreen 4K films being labelled 1080p (in the Info panel and the "Found it" line). The resolution now goes by the picture's width, not its height, so a 3840-wide film with the black bars cropped off reads as 2160p.
 
 ## 1.19.2 (2026-11-27)

@@ -525,7 +525,8 @@
       key: 'wl:' + it.id, kind: it.mediaType === 'movie' ? 'movie' : 'series', titleId: it.id,
       name: cleanName(it.name), year: it.year, overview: it.overview || '', poster: it.posterUrl,
       backdrop: it.backdropUrl || (it.backdropUrls && it.backdropUrls[0]) || it.posterUrl,
-      imdb: ext(it.externalIds, 'imdb'), tmdb: ext(it.externalIds, 'tmdb'), tvdb: ext(it.externalIds, 'tvdb')
+      imdb: ext(it.externalIds, 'imdb'), tmdb: ext(it.externalIds, 'tmdb'), tvdb: ext(it.externalIds, 'tvdb'),
+      watchState: it.watchState || '', unwatched: typeof it.unwatchedCount === 'number' ? it.unwatchedCount : null
     };
   }
   function fromTitle(t) {
@@ -538,7 +539,9 @@
       // has one, is a better recency signal than the bare year; a series'
       // own lifecycle (still Continuing or Upcoming) matters more than when
       // it first aired, so a long-running show isn't mistaken for an old one.
-      releaseDate: t.releaseDate || '', lifecycle: t.lifecycleStatus || ''
+      releaseDate: t.releaseDate || '', lifecycle: t.lifecycleStatus || '',
+      // How many episodes are left, when mediastorm has the count to hand.
+      watchState: t.watchState || '', unwatched: typeof t.unwatchedCount === 'number' ? t.unwatchedCount : null
     };
   }
   // mediastorm's own search ranking weighs match quality and popularity, but
@@ -963,7 +966,7 @@
         : '';
       return '<button class="card ' + (wide ? 'wide' : 'poster') + '" data-focus data-i="' + i + '" data-key="' + esc(item.key) + '"' + (wide ? '' : Cards.wkAttr(item)) + '>' +
         (img ? imgTag(img, wide ? 'w780' : 'w342', true) : '') +
-        Cards.fallback(item.name) + label + bar + '</button>';
+        Cards.fallback(item.name) + label + bar + (wide ? '' : Cards.leftBadge(item)) + '</button>';
     }
     var rowsHtml = homeData.rows.map(function (row) {
       var refreshId = row.library ? 'row-refresh-' + row.library.id.replace(/[^a-zA-Z0-9]/g, '') : '';
@@ -1245,6 +1248,13 @@
         });
       });
     }
+    // A small number on a series you've started: how many episodes are left.
+    // Only for ones part-way through, so a show you haven't touched, or have
+    // finished, has no badge.
+    function leftBadge(item) {
+      return item && item.kind !== 'movie' && item.watchState === 'partial' && item.unwatched > 0
+        ? '<i class="left" title="Episodes left">' + item.unwatched + '</i>' : '';
+    }
     function wkAttr(item) { var k = filmKeys(item); return k ? ' data-wk="' + esc(k) + '"' : ''; }
     // A plain poster card, indexed by whichever data-<attr> a screen uses to
     // look its item back up (recommended/similar rows and the browse grid use
@@ -1256,11 +1266,11 @@
       if (item.isLibraryItem && !item.poster) return mediaFallback(item, 'data-' + attr + '="' + i + '"' + wkAttr(item));
       return '<button class="card poster" data-focus data-' + attr + '="' + i + '"' + (opts && opts.key ? ' data-key="' + esc(item.key) + '"' : '') + wkAttr(item) + '>' +
         (item.poster ? imgTag(item.poster, 'w342', true) : '') +
-        fallbackSpan(item.name, item.year ? ' (' + item.year + ')' : '') + '</button>';
+        fallbackSpan(item.name, item.year ? ' (' + item.year + ')' : '') + leftBadge(item) + '</button>';
     }
     return {
       fallback: fallbackSpan, mediaFallback: mediaFallback, person: personCard, poster: posterCard,
-      wkAttr: wkAttr, filmKeys: filmKeys, filmWatched: filmWatched,
+      wkAttr: wkAttr, leftBadge: leftBadge, filmKeys: filmKeys, filmWatched: filmWatched,
       watchedKeysNow: watchedKeysNow, freshWatchedKeys: freshWatchedKeys, paintWatched: paintWatchedPosters
     };
   })();

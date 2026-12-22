@@ -34,7 +34,9 @@ async function mockServer(page) {
     } else if (p.includes('/display-list')) {
       const url = u.searchParams.get('url'); state.lists.push(url);
       const movie = /movies/.test(url);
-      body = { items: [1, 2, 3].map((i) => ({ title: T((movie ? 'm' : 's') + i, (movie ? 'Film ' : 'Show ') + i, movie ? 'movie' : 'series') })) };
+      body = { items: [1, 2, 3].map((i) => ({ title: Object.assign(T((movie ? 'm' : 's') + i, (movie ? 'Film ' : 'Show ') + i, movie ? 'movie' : 'series'),
+        // Show 1 is part-way through (4 left), Show 2 not started (10), Show 3 finished (0)
+        movie ? {} : { watchState: ['partial', 'none', 'complete'][i - 1], unwatchedCount: [4, 10, 0][i - 1] }) })) };
     } else if (req.method() === 'POST' && /history\/watched/.test(p)) {
       const data = JSON.parse(req.postData() || '{}');
       state.watchedCalls.push({ bulk: /bulk/.test(p), data });
@@ -53,6 +55,10 @@ async function mockServer(page) {
         { number: 1, episodes: [ep(1, 1, '2020-01-01'), ep(1, 2, '2020-01-08'), ep(1, 3, '2020-01-15')] },
         { number: 2, episodes: [ep(2, 1, '2021-01-01'), ep(2, 2, '2999-01-01')] }] };
     } else if (/title/.test(p)) body = { title: T('m1', 'Film 1', 'movie') };
+    else if (/\/watchlist$/.test(p)) body = [
+      { id: 'w1', mediaType: 'series', name: 'Watchlist Show', year: 2020, posterUrl: '', watchState: 'partial', unwatchedCount: 7 },
+      { id: 'w2', mediaType: 'series', name: 'Untouched Show', year: 2021, posterUrl: '', watchState: 'none', unwatchedCount: 12 },
+      { id: 'w3', mediaType: 'movie', name: 'Watchlist Film', year: 2022, posterUrl: '' }];
     else if (/libraries|watchlist|continue|history|calendar|similar|watched/.test(p)) body = [];
     else if (p.includes('top')) body = { items: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });

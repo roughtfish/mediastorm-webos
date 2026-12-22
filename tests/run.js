@@ -238,6 +238,23 @@ let browser;
     assert.ok(/^1080p/.test(out.noWidth));
   });
 
+  await test('Series posters show how many episodes are left, only for ones part-way through', async (page) => {
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.waitForSelector('.row');
+    const home = await page.evaluate(() => [...document.querySelectorAll('.card.poster')].map((c) => ({ name: c.textContent.replace(/\d+$/, '').trim(), left: (c.querySelector('i.left') || {}).textContent || '' })));
+    const wl = home.filter((c) => /Watchlist Show|Untouched Show|Watchlist Film/.test(c.name));
+    assert.strictEqual(wl.find((c) => /Watchlist Show/.test(c.name)).left, '7');
+    assert.strictEqual(wl.find((c) => /Untouched/.test(c.name)).left, '', 'not started: no badge');
+    assert.strictEqual(wl.find((c) => /Film/.test(c.name)).left, '', 'films never get one');
+    await page.click('#home-streaming');
+    await page.click('[data-svc="netflix"]');
+    await page.waitForSelector('#svc-rows [data-t="0"]');
+    const svc = await page.evaluate(() => [...document.querySelectorAll('#svc-rows .card.poster')].map((c) => ({ t: c.textContent.trim(), left: (c.querySelector('i.left') || {}).textContent || '' })));
+    const withBadge = svc.filter((c) => c.left);
+    assert.ok(withBadge.length >= 1 && withBadge.every((c) => c.left === '4'), JSON.stringify(svc));
+  });
+
   await test('Choose release: header counts the 4K releases and marks them', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
