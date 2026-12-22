@@ -517,7 +517,11 @@
       next: next, percent: isMovie ? (it.resumePercent || it.percentWatched || 0) : (it.resumePercent || 0),
       // So clicking the card lands straight on this episode, the same as a
       // New episodes card, instead of just opening the series page.
-      focusEp: next ? { season: next.season, episode: next.episode } : null
+      focusEp: next ? { season: next.season, episode: next.episode } : null,
+      // Episodes left, from the server's own counts (none until it has worked
+      // out the series' total, in which case there's simply no badge).
+      watchState: !isMovie && it.totalEpisodeCount > 0 && it.watchedEpisodeCount > 0 ? 'partial' : '',
+      unwatched: !isMovie && it.totalEpisodeCount > 0 ? Math.max(0, it.totalEpisodeCount - (it.watchedEpisodeCount || 0)) : null
     };
   }
   function fromWatchlist(it) {
@@ -966,7 +970,7 @@
         : '';
       return '<button class="card ' + (wide ? 'wide' : 'poster') + '" data-focus data-i="' + i + '" data-key="' + esc(item.key) + '"' + (wide ? '' : Cards.wkAttr(item)) + '>' +
         (img ? imgTag(img, wide ? 'w780' : 'w342', true) : '') +
-        Cards.fallback(item.name) + label + bar + (wide ? '' : Cards.leftBadge(item)) + '</button>';
+        Cards.fallback(item.name) + label + bar + Cards.leftBadge(item) + '</button>';
     }
     var rowsHtml = homeData.rows.map(function (row) {
       var refreshId = row.library ? 'row-refresh-' + row.library.id.replace(/[^a-zA-Z0-9]/g, '') : '';

@@ -255,6 +255,15 @@ let browser;
     assert.ok(withBadge.length >= 1 && withBadge.every((c) => c.left === '4'), JSON.stringify(svc));
   });
 
+  await test('Continue watching cards show episodes left when the server knows the total', async (page) => {
+    await seed(page, { profileId: 'p1' });
+    await page.goto(APP);
+    await page.waitForSelector('.row');
+    const cw = await page.evaluate(() => [...document.querySelectorAll('.card.wide')].map((c) => ({ t: c.textContent, left: (c.querySelector('i.left') || {}).textContent || '' })));
+    assert.strictEqual(cw.find((c) => /Continue Show/.test(c.t)).left, '7');
+    assert.strictEqual(cw.find((c) => /No Count/.test(c.t)).left, '', 'no total known: no badge');
+  });
+
   await test('Choose release: header counts the 4K releases and marks them', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
