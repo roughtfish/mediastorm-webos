@@ -4,6 +4,7 @@ What changed in each version of mediastorm for LG webOS, newest first.
 
 ## 1.20.0 (2026-12-04)
 
+- Resuming goes back to the release you started on (kept per episode or film, on this TV), without searching again, so a special found by name still plays. If that release has gone, it searches as before and says so.
 - Continue watching cards show how many episodes are left in the season you're on.
 - A new Streaming Services button on the home screen, next to Genres. It opens a
   grid of services (Netflix, Disney+, Amazon Prime, Apple TV+, Paramount+,

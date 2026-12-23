@@ -413,6 +413,19 @@ var Player = (function () {
 
     try {
       if (opts.manual) { await startManual(token, opts.manual); return; }
+      // Resuming part-way through: the same release as before, if it still works.
+      if (token.resume && !token.startAt) {
+        var mem = recallRelease(token);
+        if (mem) {
+          var rp = await resumePoint(token);
+          if (s !== token) return;
+          if (rp && rp.position > 30 && rp.percentWatched < 95) {
+            token.startAt = rp.position;
+            if (await tryRemembered(token, mem)) return;
+            if (s !== token) return;
+          }
+        }
+      }
       var pq = await Api.prequeue(prequeueBody(opts.item, token.episode, opts.profileId, opts.clientId));
       if (s !== token) return;
       token.prequeueId = pq.prequeueId;
@@ -449,25 +462,77 @@ var Player = (function () {
 
   // A release picked by hand skips mediastorm's prequeue, so the profile's
   // audio and subtitle preferences are read here instead.
-  async function startManual(token, manual) {
-    token.manualPick = !manual.libraryItem;   // a library item isn't "picked" from a list of options
-    token.libraryItem = !!manual.libraryItem;
+  async function loadPrefs(token) {
     token.wantTrackIndex = -1;
     token.wantSubIndex = -1;
     var settings = await Api.userSettings(token.profileId).catch(function () { return null; });
-    if (s !== token) return;
+    if (s !== token) throw new Error('cancelled');
     var pb = (settings && settings.playback) || {};
     token.prefLang = pb.preferredAudioLanguage || 'eng';
     var mode = String(pb.preferredSubtitleMode || '').toLowerCase();
     mode = mode === 'always' ? 'on' : mode === 'auto' ? 'forced-only' : mode || 'off';
     token.subPref = mode === 'off' ? { on: false }
       : { on: true, lang: pb.preferredSubtitleLanguage || token.prefLang, forced: mode === 'forced-only', forcedOnly: mode === 'forced-only' };
+  }
+
+  async function startManual(token, manual) {
+    token.manualPick = !manual.libraryItem;   // a library item isn't "picked" from a list of options
+    token.libraryItem = !!manual.libraryItem;
+    await loadPrefs(token);
     manual.releases.forEach(function (r) { token.candidates.push(candidateFromResult(r)); });
     if (token.resume && !token.startAt) {
       var p = await Api.getProgress(token.profileId, mediaTypeFor(token), progressItemId(token)).catch(function () { return null; });
       if (p && p.position > 30 && p.percentWatched < 95) token.startAt = p.position;
     }
     await playNext(token);
+  }
+
+  // ---------- remembering the release you were watching ----------
+  // Searching again can turn up different releases (or none, for a special
+  // that's only found by name), so the release that played is kept per
+  // episode or film, on this TV, and resuming goes back to it first.
+  var RELEASES_KEY = 'mediastorm-webos-releases', RELEASES_MAX = 40;
+  function releaseKey(token) {
+    var ep = token.episode;
+    if (token.item.kind !== 'movie' && !(ep && ep.season >= 0 && ep.episode > 0)) return '';
+    return token.profileId + '|' + token.item.titleId + '|' + (token.item.kind === 'movie' ? 'film' : ep.season + ':' + ep.episode);
+  }
+  function releasesLoad() { try { return JSON.parse(localStorage.getItem(RELEASES_KEY)) || {}; } catch (e) { return {}; } }
+  function rememberRelease(token, c) {
+    var key = releaseKey(token);
+    if (!key || !c || !c.result || token.libraryItem) return;
+    var all = releasesLoad();
+    var newest = Object.keys(all).reduce(function (m, k) { return Math.max(m, all[k].at || 0); }, 0);
+    all[key] = { result: c.result, name: c.name || '', at: Math.max(Date.now(), newest + 1) };
+    Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }).slice(RELEASES_MAX).forEach(function (k) { delete all[k]; });
+    try { localStorage.setItem(RELEASES_KEY, JSON.stringify(all)); } catch (e) { /* full: skip */ }
+  }
+  function recallRelease(token) {
+    var key = releaseKey(token);
+    var m = key ? releasesLoad()[key] : null;
+    return m && m.result ? m : null;
+  }
+
+  // Tries the remembered release on its own. True if it's ready to play (and
+  // playback has started); false if it's gone, leaving the token clean for a
+  // normal search, with a note on why.
+  async function tryRemembered(token, mem) {
+    prepLine('Going back to the release you started with');
+    await loadPrefs(token);
+    var c = candidateFromResult(mem.result);
+    token.candidates = [c];
+    token.attempts = 0;
+    await prepare(c, token, false);
+    if (s !== token) throw new Error('cancelled');
+    if (c.state !== 'ok' && c.state !== 'p7') {
+      token.candidates = [];
+      token.attempts = 0;
+      prepLine('That release isn\'t available any more. Searching again');
+      return false;
+    }
+    token.remembered = true;
+    await playNext(token);
+    return true;
   }
 
   async function playNext(token, reason) {
@@ -882,6 +947,7 @@ var Player = (function () {
       var idx = t.candidates.indexOf(c), before = t.candidates.slice(0, Math.max(0, idx));
       var lines = [];
       if (t.libraryItem) lines.push('Playing directly from ' + sourceWhat(c.path) + '. No release search needed.');
+      else if (t.remembered) lines.push('The release you started this one on, so resuming picks up in the same place.');
       else if (t.manualPick) lines.push('You picked this release yourself, in Choose release.');
       else if (idx <= 0) lines.push('mediastorm\'s first choice for your settings.');
       else {
@@ -1060,6 +1126,7 @@ var Player = (function () {
       setTimeout(function () { if (s === t && t.playingSince) prepareBackup(t); }, 5000);
       findCredits(t, t.current);
     }
+    if (!s.playingSince) rememberRelease(s, s.current);
     s.playingSince = s.playingSince || Date.now();
     clearTimeout(s.startTimer);
     clearTimeout(s.stallTimer);
@@ -1584,5 +1651,5 @@ var Player = (function () {
     if (document.hidden && s && s.current) { video.pause(); sendProgress(s, true); }
   });
 
-  return { start: start, stop: exit, get active() { return Boolean(s); }, infoHtml: infoHtml };
+  return { start: start, stop: exit, get active() { return Boolean(s); }, infoHtml: infoHtml, rememberRelease: rememberRelease, recallRelease: recallRelease };
 })();

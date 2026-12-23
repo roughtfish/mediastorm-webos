@@ -255,6 +255,40 @@ let browser;
     assert.ok(withBadge.length >= 1 && withBadge.every((c) => c.left === '4'), JSON.stringify(svc));
   });
 
+  await test('Resume: the release that played is remembered per episode (specials included) and per film', async (page) => {
+    await page.goto(APP);
+    const out = await page.evaluate(() => {
+      const show = { kind: 'series', titleId: 'tvdb:series:9' }, film = { kind: 'movie', titleId: 'tmdb:movie:5' };
+      const tok = (item, episode) => ({ item, episode, profileId: 'p1' });
+      const rel = (t) => ({ result: { title: t, attributes: {} }, name: t });
+      Player.rememberRelease(tok(show, { season: 0, episode: 3 }), rel('Special.2160p.NZB'));
+      Player.rememberRelease(tok(show, { season: 1, episode: 2 }), rel('Show.S01E02.1080p'));
+      Player.rememberRelease(tok(film, null), rel('Film.2160p'));
+      Player.rememberRelease(tok(show, { season: 1, episode: 2 }), rel('Show.S01E02.2160p'));   // later, replaces
+      Player.rememberRelease(tok(film, null), { name: 'x' });                                  // nothing to resolve: ignored
+      const got = (item, ep, profile) => { const m = Player.recallRelease({ item, episode: ep, profileId: profile || 'p1' }); return m && m.result.title; };
+      return {
+        special: got(show, { season: 0, episode: 3 }), ep: got(show, { season: 1, episode: 2 }), film: got(film, null),
+        other: got(show, { season: 1, episode: 3 }), otherProfile: got(show, { season: 1, episode: 2 }, 'p2'), noEpisode: got(show, null)
+      };
+    });
+    assert.strictEqual(out.special, 'Special.2160p.NZB');
+    assert.strictEqual(out.ep, 'Show.S01E02.2160p', 'the latest release that played wins');
+    assert.strictEqual(out.film, 'Film.2160p');
+    assert.ok(!out.other && !out.otherProfile && !out.noEpisode, JSON.stringify(out));
+  });
+
+  await test('Resume: only the 40 most recent releases are kept', async (page) => {
+    await page.goto(APP);
+    const out = await page.evaluate(() => {
+      for (let i = 1; i <= 45; i++) Player.rememberRelease({ item: { kind: 'series', titleId: 't' }, episode: { season: 1, episode: i }, profileId: 'p1' }, { result: { title: 'E' + i }, name: 'E' + i });
+      const has = (i) => Boolean(Player.recallRelease({ item: { kind: 'series', titleId: 't' }, episode: { season: 1, episode: i }, profileId: 'p1' }));
+      return { first: has(1), last: has(45), edge: has(6), kept: Object.keys(JSON.parse(localStorage.getItem('mediastorm-webos-releases'))).length };
+    });
+    assert.strictEqual(out.kept, 40);
+    assert.ok(!out.first && out.last && out.edge, JSON.stringify(out));
+  });
+
   await test('Continue watching cards show episodes left in the season you are on', async (page) => {
     await seed(page, { profileId: 'p1' });
     await page.goto(APP);
