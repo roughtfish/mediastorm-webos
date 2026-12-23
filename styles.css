@@ -460,6 +460,7 @@
     background: rgba(0,0,0,.6); padding: 6px 16px; border-radius: 16px; pointer-events: none; animation: fadeHint 1s 5s forwards; }
   @keyframes fadeHint { to { opacity: 0; } }
   .release .why.good { color: var(--good); }
+  .release .why.maybe { color: var(--bolt); }
   .about-name { font-size: 22px; word-break: break-all; color: var(--text); margin: 0 0 6px; }
   .about-line { font-size: 22px; color: #D5DBE5; margin: 6px 0; }
   .score-row { display: grid; grid-template-columns: 34% 1fr 28px; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 21px; }

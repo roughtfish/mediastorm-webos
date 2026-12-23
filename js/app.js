@@ -2241,52 +2241,23 @@
 
     var pad2 = Util.pad2;
     var query = item.name + (episode ? ' S' + pad2(episode.season) + 'E' + pad2(episode.episode) : '');
-    // Specials (season 0) are often named by title or air date, so search those too.
-    var special = episode && episode.season === 0, keyWords = [], dateKey = '', part = null;
+    // Specials (season 0) are often named by title or air date, or numbered as
+    // an ordinary episode, so they're searched for and matched differently.
+    var special = episode && episode.season === 0, finder = null;
     var queries = [{ q: query, ids: true }];
     if (special) {
-      var t = String(episode.title || '').trim();
-      part = (t.match(/\((\d+)\)\s*$/) || [])[1] || null;
-      var bare = t.replace(/\s*\((\d+)\)\s*$/, '');
-      // Words that pick out this special's releases: in its title, not the show's name.
-      var nameWords = item.name.toLowerCase().split(/[^a-z0-9]+/);
-      var COMMON = ['the', 'and', 'of', 'a', 'in', 'on', 'to', 'part', 'special', 'murder', 'episode'];
-      keyWords = bare.toLowerCase().split(/[^a-z0-9]+/).filter(function (w) {
-        return w.length > 2 && COMMON.indexOf(w) < 0 && nameWords.indexOf(w) < 0;
-      });
-      if (/^\d{4}-\d{2}-\d{2}$/.test(episode.aired || '')) dateKey = episode.aired;
-      // Best guesses first. The special's own words, like an indexer search for
-      // "rikki neave", find it however its releases are numbered (All 4 called
-      // that one S04E01); with the show's name in the query, mediastorm
-      // recognises the series and searches all of it instead.
-      queries = [];
-      if (keyWords.length) {
-        if (part) queries.push({ q: keyWords.join(' ') + ' Part ' + part });
-        queries.push({ q: keyWords.join(' ') });
-      }
-      queries.push({ q: query, ids: true });
-      if (bare) {
-        queries.push({ q: item.name + ' ' + bare });
-        if (part) queries.push({ q: item.name + ' ' + bare + ' S01E' + pad2(+part) });   // listed as its own show
-      }
-      if (dateKey) queries.push({ q: item.name + ' ' + dateKey.replace(/-/g, '.') });
+      finder = Release.specialFinder(item.name, episode);
+      queries = finder.queries;
       document.getElementById('picker-status').textContent = 'Searching for this special by name, number and air date';
     }
-
-    // For a special, keep only releases that name it or its air date (and the
-    // right part of a two-parter); the rest are usually other episodes.
-    var d1 = dateKey.replace(/-/g, '.'), d2 = dateKey.replace(/-/g, ' ');
-    function matches(r) {
-      var n = String(r.title || '').toLowerCase(), flat = ' ' + n.replace(/[^a-z0-9]+/g, ' ') + ' ';
-      if (part) { var m = flat.match(/ part (\d+) /); if (m && +m[1] !== +part) return false; }
-      if (dateKey && (n.indexOf(d1) >= 0 || flat.indexOf(' ' + d2 + ' ') >= 0 || n.indexOf(dateKey) >= 0)) return true;
-      return keyWords.length > 0 && keyWords.every(function (w) { return flat.indexOf(' ' + w + ' ') >= 0; });
-    }
-    var filterSpecial = special && (keyWords.length || dateKey);
+    var matches = finder ? finder.matches : function () { return true; };
+    var filterSpecial = Boolean(finder && finder.filters);
+    var maybeWhy = [];   // [{ r, why }]: releases that might be the special, kept off the results themselves
+    function whyFor(r) { for (var k = 0; k < maybeWhy.length; k++) if (maybeWhy[k].r === r) return maybeWhy[k].why; return ''; }
 
     // Searches go two at a time, and stop once a special has been found, so
     // indexers aren't hit with a burst (they slow down or refuse when they are).
-    var list = [], seenRel = {}, failed = null, firstError = null, scoresOk = scoresSupported;
+    var list = [], seenRel = {}, failed = null, firstError = null, missed = 0, scoresOk = scoresSupported;
     function add(res) {
       (Array.isArray(res) ? res : (res && res.results) || []).forEach(function (r) {
         var k = r.guid || r.link || r.downloadUrl || r.title;
@@ -2304,7 +2275,7 @@
           ? Api.scoredReleases(o).then(function (res) { scoresOk = true; return res; },
               function (e) { if (e && (e.status === 404 || e.status === 405 || e.status === 403)) { scoresOk = false; return Api.releases(o); } throw e; })
           : Api.releases(o);
-        return go.catch(function (e) { firstError = firstError || e; return []; });
+        return go.catch(function (e) { firstError = firstError || e; missed++; return []; });
       }));
       if (view.className !== 'screen-picker') return;   // went back while searching
       got.forEach(add);
@@ -2326,30 +2297,38 @@
       return;
     }
     if (special) query = 'this special';
-    var others = [];
+    var others = [], maybes = [];
     if (filterSpecial) {
-      others = list.filter(function (r) { return !matches(r); });
-      list = list.filter(matches);
+      var sure = [];
+      list.forEach(function (r) {
+        if (matches(r)) { sure.push(r); return; }
+        var why = finder.maybe(r);
+        if (why) { maybeWhy.push({ r: r, why: why }); maybes.push(r); } else others.push(r);
+      });
+      list = sure;
     }
 
     // mediastorm's own ranking order, which already reflects your Usenet versus
     // debrid priority. Releases its filters would skip go last.
     function rank(r) { return r.filterStatus === 'filtered' ? 1 : 0; }
-    var ordered = list.map(function (r, i) { return { r: r, i: i }; })
-      .sort(function (a, b) { return rank(a.r) - rank(b.r) || a.i - b.i; })
-      .map(function (x) { return x.r; });
+    function inRank(rs) {
+      return rs.map(function (r, i) { return { r: r, i: i }; })
+        .sort(function (a, b) { return rank(a.r) - rank(b.r) || a.i - b.i; })
+        .map(function (x) { return x.r; });
+    }
+    var ordered = inRank(list).concat(inRank(maybes));   // sure matches first, then the ones that might be it
+    var missedNote = missed ? ' ' + (missed === 1 ? 'One search' : missed + ' searches') + ' got no answer from your indexers, so Search again may find more.' : '';
     if (!ordered.length) {
-      document.getElementById('picker-status').textContent = others.length
+      document.getElementById('picker-status').textContent = (others.length
         ? 'No releases name this special or its air date. The ' + others.length + ' found are other episodes of the series.'
-        : 'No releases found for ' + query + '. Indexers sometimes miss a search, so it\'s worth trying again.';
+        : 'No releases found for ' + query + '. Indexers sometimes miss a search, so it\'s worth trying again.') + missedNote;
       var again = searchAgainButton();
       if (others.length) {
         var showAll = document.createElement('button');
         showAll.className = 'btn'; showAll.setAttribute('data-focus', ''); showAll.textContent = 'Show them anyway';
         showAll.addEventListener('click', function () {
           picker.innerHTML = '';
-          drawList(others.map(function (r, i) { return { r: r, i: i }; })
-            .sort(function (x, y) { return rank(x.r) - rank(y.r) || x.i - y.i; }).map(function (x) { return x.r; }));
+          drawList(inRank(others));
         });
         picker.appendChild(showAll);
       }
@@ -2363,9 +2342,13 @@
       // so a 1080p pick that skipped a 4K one is easy to spot.
       var uhd = ordered.filter(function (r) { return describeRelease(r).main.indexOf('4K') !== -1; });
       var uhdOk = uhd.filter(function (r) { return r.filterStatus !== 'filtered'; }).length;
-      document.getElementById('picker-status').textContent = ordered.length + (ordered.length === 1 ? ' release' : ' releases') +
+      var poss = ordered.filter(function (r) { return whyFor(r); }).length, exact = ordered.length - poss;
+      var lead = !poss ? ordered.length + (ordered.length === 1 ? ' release' : ' releases')
+        : exact ? exact + (exact === 1 ? ' release names' : ' releases name') + ' it, and ' + poss + ' might be it'
+        : 'Nothing names this special exactly. ' + poss + (poss === 1 ? ' release' : ' releases') + ' might be it';
+      document.getElementById('picker-status').textContent = lead +
         (uhd.length ? ', ' + uhd.length + ' in 4K' + (uhdOk < uhd.length ? ' (' + uhdOk + ' usable)' : '') : ', none in 4K') +
-        (passed < ordered.length ? ', ' + (ordered.length - passed) + ' filtered out by your mediastorm settings' : '') + '.';
+        (passed < ordered.length ? ', ' + (ordered.length - passed) + ' filtered out by your mediastorm settings' : '') + '.' + missedNote;
 
       var box = document.getElementById('picker-list');
       box.innerHTML = ordered.map(function (r, i) {
@@ -2377,10 +2360,12 @@
         return '<button class="release' + (filtered ? ' filtered' : '') + (d.debrid ? ' debrid' : '') + '" data-focus data-r="' + i + '">' +
           '<span class="tags">' + (tags || '<b>Unknown quality</b>') + '</span>' +
           '<span class="meta-tags">' + meta + '</span>' +
+          (whyFor(r) ? '<span class="why maybe">Might be it: ' + esc(whyFor(r)) + '</span>' : '') +
           (filtered ? '<span class="why">Filtered: ' + esc(r.filterReason || 'excluded by your settings') + '</span>'
                     : (rankingWhy(r) ? '<span class="why good">Ranked for: ' + esc(rankingWhy(r)) + '</span>' : '')) +
           '<span class="name">' + esc(r.title || '') + '</span></button>';
       }).join('');
+      if (missed) searchAgainButton();
       box.querySelectorAll('.release').forEach(function (b) {
         b.addEventListener('click', function () {
           var chosen = ordered[+b.getAttribute('data-r')];

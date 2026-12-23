@@ -255,6 +255,51 @@ let browser;
     assert.ok(withBadge.length >= 1 && withBadge.every((c) => c.left === '4'), JSON.stringify(svc));
   });
 
+  await test('Specials: matching ignores punctuation, copes with titles made of the show\'s own words, and uses the posting date', async (page) => {
+    await page.goto(APP);
+    const out = await page.evaluate(() => {
+      const rel = (title, publishDate) => ({ title, publishDate: publishDate || '0001-01-01T00:00:00Z' });
+      const show = '24 Hours in Police Custody';
+      // A normal special: found by its title word even though the release numbers it S19E09.
+      const a = Release.specialFinder(show, { season: 0, episode: 9, title: 'The Hit', aired: '2026-12-15' });
+      // Its title is just the show's own words: nothing distinctive left, so the posting date has to do it.
+      const w = Release.specialFinder(show, { season: 0, episode: 9, title: '24 Hours in Police Custody', aired: '2026-12-15' });
+      // Apostrophes, accents and '&'.
+      const p = Release.specialFinder('Test Show', { season: 0, episode: 1, title: 'Don\'t Look Back & Caf\u00e9', aired: '' });
+      const n = Release.specialFinder('Test Show', { season: 0, episode: 1, title: 'Night of the Long Knives', aired: '' });
+      const t = Release.specialFinder('Test Show', { season: 0, episode: 1, title: 'The Siege (2)', aired: '' });
+      const hit = rel('24.Hours.in.Police.Custody.S19E09.The.Hit.1080p.HDTV.H264-DARKFLiX', '2026-12-16T09:00:00Z');
+      return {
+        aMatch: a.matches(hit), aOther: a.matches(rel('24.Hours.in.Police.Custody.S19E08.Pawn.Shop.1080p.HDTV', '2026-12-09T09:00:00Z')),
+        aQueries: a.queries.map((q) => q.q),
+        wKeys: w.keyWords.length, wMatch: w.matches(hit), wMaybe: w.maybe(hit),
+        wTooOld: w.maybe(rel('24.Hours.in.Police.Custody.S05E15.1080p.WEB-DL', '2026-11-01T09:00:00Z')),
+        wOtherShow: w.maybe(rel('Police.Interceptors.S19E09.The.Hit.1080p', '2026-12-16T09:00:00Z')),
+        wDayOf: w.maybe(rel('24.Hours.in.Police.Custody.S19E09.1080p', '2026-12-15T20:00:00Z')),
+        punct: p.matches(rel('Test.Show.Dont.Look.Back.and.Cafe.1080p.HDTV')),
+        near: n.matches(rel('Test.Show.Night.Long.1080p')) + '|' + n.maybe(rel('Test.Show.Night.Long.1080p')),
+        nearNone: n.maybe(rel('Test.Show.Something.Else.1080p')),
+        partRight: t.matches(rel('Test.Show.The.Siege.Part.2.1080p')), partWrong: t.matches(rel('Test.Show.The.Siege.Part.1.1080p')),
+        partWrongMaybe: t.maybe(rel('Test.Show.The.Siege.Part.1.1080p'))
+      };
+    });
+    assert.strictEqual(out.aMatch, true);
+    assert.strictEqual(out.aOther, false, 'an earlier episode is not the special');
+    assert.ok(!out.aQueries.includes('hit') && out.aQueries.includes('24 Hours in Police Custody hit'), 'a single word is searched with the show name: ' + JSON.stringify(out.aQueries));
+    assert.strictEqual(out.wKeys, 0);
+    assert.strictEqual(out.wMatch, false);
+    assert.strictEqual(out.wMaybe, 'Posted 1 day after it aired');
+    assert.strictEqual(out.wDayOf, 'Posted the day it aired');
+    assert.strictEqual(out.wTooOld, '', 'posted weeks before it aired: not it');
+    assert.strictEqual(out.wOtherShow, '', 'another show: not it');
+    assert.strictEqual(out.punct, true);
+    assert.strictEqual(out.near, 'false|Matches part of its title');
+    assert.strictEqual(out.nearNone, '');
+    assert.strictEqual(out.partRight, true);
+    assert.strictEqual(out.partWrong, false);
+    assert.strictEqual(out.partWrongMaybe, '', 'the wrong part of a two-parter is never offered');
+  });
+
   await test('Resume: the release that played is remembered per episode (specials included) and per film', async (page) => {
     await page.goto(APP);
     const out = await page.evaluate(() => {

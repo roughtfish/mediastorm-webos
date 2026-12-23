@@ -63,5 +63,84 @@ var Release = (function () {
       });
     return good.join(' · ');
   }
-  return { has: has, describe: describeRelease, debridName: debridName, why: rankingWhy };
+  // ---------- finding a special ----------
+  // Specials (season 0) are rarely numbered S00Exx on the indexers: they're
+  // named by title, by air date, or numbered as an ordinary episode of the
+  // latest series. This works out what to search for and which results are
+  // the special ("matches"), which might be ("maybe", with the reason), and
+  // which are just other episodes.
+  //   - Names are compared with punctuation, accents and apostrophes removed
+  //     on both sides, so "Don't" finds "Dont" and "Café" finds "Cafe".
+  //   - Words that are in the show's own name aren't distinctive, so they
+  //     aren't used to pick the special out, unless that leaves nothing.
+  var COMMON = ['the', 'and', 'of', 'a', 'in', 'on', 'to', 'part', 'special', 'murder', 'episode'];
+  function norm(t) {
+    var x = String(t || '').toLowerCase().replace(/&/g, ' and ');
+    if (x.normalize) x = x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return x.replace(/['\u2019`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function words(t) { return norm(t).split(' ').filter(Boolean); }
+  function specialFinder(showName, episode) {
+    var pad2 = Util.pad2;
+    var title = String(episode.title || '').trim();
+    var part = (title.match(/\((\d+)\)\s*$/) || [])[1] || null;
+    var bare = title.replace(/\s*\((\d+)\)\s*$/, '');
+    var showWords = words(showName), showSet = {};
+    showWords.forEach(function (w) { showSet[w] = true; });
+    var keyWords = words(bare).filter(function (w) { return (w.length > 2 || /\d/.test(w)) && COMMON.indexOf(w) < 0 && !showSet[w]; });
+    var showKey = showWords.filter(function (w) { return w.length > 2 || /\d/.test(w); });
+    var dateKey = /^\d{4}-\d{2}-\d{2}$/.test(episode.aired || '') ? episode.aired : '';
+    var d1 = dateKey.replace(/-/g, '.'), d2 = dateKey.replace(/-/g, ' ');
+    var base = showName + (' S' + pad2(episode.season) + 'E' + pad2(episode.episode));
+
+    // Best guesses first. A single word on its own is too vague for an indexer
+    // ("hit" returns thousands), so it goes with the show's name instead.
+    var queries = [];
+    if (keyWords.length > 1) {
+      if (part) queries.push({ q: keyWords.join(' ') + ' Part ' + part });
+      queries.push({ q: keyWords.join(' ') });
+    } else if (keyWords.length === 1) {
+      queries.push({ q: showName + ' ' + keyWords[0] });
+    }
+    queries.push({ q: base, ids: true });
+    if (bare) {
+      queries.push({ q: showName + ' ' + bare });
+      if (part) queries.push({ q: showName + ' ' + bare + ' S01E' + pad2(+part) });   // listed as its own show
+    }
+    if (dateKey) queries.push({ q: showName + ' ' + d1 });
+    if (dateKey) queries.push({ q: showName });   // the whole show; picked out by posting date below
+
+    function flatOf(r) { return ' ' + norm(r.title) + ' '; }
+    function hasWord(flat, w) { return flat.indexOf(' ' + w + ' ') >= 0; }
+    function wrongPart(flat) {
+      if (!part) return false;
+      var m = flat.match(/ part (\d+) /);
+      return Boolean(m && +m[1] !== +part);
+    }
+    function matches(r) {
+      var flat = flatOf(r), raw = String(r.title || '').toLowerCase();
+      if (wrongPart(flat)) return false;
+      if (dateKey && (raw.indexOf(d1) >= 0 || raw.indexOf(dateKey) >= 0 || flat.indexOf(' ' + d2 + ' ') >= 0)) return true;
+      return keyWords.length > 0 && keyWords.every(function (w) { return hasWord(flat, w); });
+    }
+    // Not certain, but worth showing: most of the title's words, or the show's
+    // name on a release posted within days of the air date. '' if neither.
+    function maybe(r) {
+      var flat = flatOf(r);
+      if (wrongPart(flat)) return '';
+      if (keyWords.length > 1) {
+        var n = keyWords.filter(function (w) { return hasWord(flat, w); }).length;
+        if (n >= Math.ceil(keyWords.length * 0.6) && n < keyWords.length) return 'Matches part of its title';
+      }
+      if (dateKey && r.publishDate && showKey.every(function (w) { return hasWord(flat, w); })) {
+        var days = (Date.parse(r.publishDate) - Date.parse(dateKey)) / 864e5;
+        if (days >= -1 && days <= 10) return days < 1 ? 'Posted the day it aired' : 'Posted ' + Math.round(days) + (Math.round(days) === 1 ? ' day' : ' days') + ' after it aired';
+      }
+      return '';
+    }
+    return { queries: queries, keyWords: keyWords, dateKey: dateKey, part: part, bare: bare, matches: matches, maybe: maybe,
+             filters: keyWords.length > 0 || Boolean(dateKey) };
+  }
+
+  return { has: has, describe: describeRelease, debridName: debridName, why: rankingWhy, norm: norm, specialFinder: specialFinder };
 })();

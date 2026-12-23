@@ -4,6 +4,7 @@ What changed in each version of mediastorm for LG webOS, newest first.
 
 ## 1.20.0 (2026-12-04)
 
+- Finding a special is smarter: apostrophes and accents no longer break a match, a single title word is searched with the show's name, a title made of the show's own words falls back to the posting date, and near misses are listed under the exact matches as "Might be it" with the reason. A search that got no answer from an indexer is now said, with Search again.
 - Resuming goes back to the release you started on (kept per episode or film, on this TV), without searching again, so a special found by name still plays. If that release has gone, it searches as before and says so.
 - Continue watching cards show how many episodes are left in the season you're on.
 - A new Streaming Services button on the home screen, next to Genres. It opens a
