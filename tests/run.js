@@ -272,7 +272,7 @@ let browser;
       return {
         aMatch: a.matches(hit), aOther: a.matches(rel('24.Hours.in.Police.Custody.S19E08.Pawn.Shop.1080p.HDTV', '2026-12-09T09:00:00Z')),
         aQueries: a.queries.map((q) => q.q),
-        wKeys: w.keyWords.length, wMatch: w.matches(hit), wMaybe: w.maybe(hit),
+        wQueries: w.queries.map((q) => q.q), wKeys: w.keyWords.length, wMatch: w.matches(hit), wMaybe: w.maybe(hit),
         wTooOld: w.maybe(rel('24.Hours.in.Police.Custody.S05E15.1080p.WEB-DL', '2026-11-01T09:00:00Z')),
         wOtherShow: w.maybe(rel('Police.Interceptors.S19E09.The.Hit.1080p', '2026-12-16T09:00:00Z')),
         wDayOf: w.maybe(rel('24.Hours.in.Police.Custody.S19E09.1080p', '2026-12-15T20:00:00Z')),
@@ -286,6 +286,7 @@ let browser;
     assert.strictEqual(out.aMatch, true);
     assert.strictEqual(out.aOther, false, 'an earlier episode is not the special');
     assert.ok(!out.aQueries.includes('hit') && out.aQueries.includes('24 Hours in Police Custody hit'), 'a single word is searched with the show name: ' + JSON.stringify(out.aQueries));
+    assert.strictEqual(out.wQueries.filter((q) => /Custody 24 Hours/i.test(q)).length, 0, 'show name not doubled: ' + JSON.stringify(out.wQueries));
     assert.strictEqual(out.wKeys, 0);
     assert.strictEqual(out.wMatch, false);
     assert.strictEqual(out.wMaybe, 'Posted 1 day after it aired');

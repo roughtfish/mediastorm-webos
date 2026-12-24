@@ -104,8 +104,10 @@ var Release = (function () {
     }
     queries.push({ q: base, ids: true });
     if (bare) {
-      queries.push({ q: showName + ' ' + bare });
-      if (part) queries.push({ q: showName + ' ' + bare + ' S01E' + pad2(+part) });   // listed as its own show
+      // Not "Show Show" when the title already starts with the show's name.
+      var named = norm(bare).indexOf(norm(showName)) === 0 ? bare : showName + ' ' + bare;
+      queries.push({ q: named });
+      if (part) queries.push({ q: named + ' S01E' + pad2(+part) });   // listed as its own show
     }
     if (dateKey) queries.push({ q: showName + ' ' + d1 });
     if (dateKey) queries.push({ q: showName });   // the whole show; picked out by posting date below

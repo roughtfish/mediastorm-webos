@@ -419,6 +419,7 @@ var Player = (function () {
         if (mem) {
           var rp = await resumePoint(token);
           if (s !== token) return;
+          token.resumeChecked = true;
           if (rp && rp.position > 30 && rp.percentWatched < 95) {
             token.startAt = rp.position;
             if (await tryRemembered(token, mem)) return;
@@ -449,7 +450,7 @@ var Player = (function () {
                               fileSize: st.fileSize, healthStatus: st.healthStatus });
       (st.migrationCandidates || []).forEach(function (r) { token.candidates.push(candidateFromResult(r)); });
 
-      if (token.resume && !token.startAt) {
+      if (token.resume && !token.startAt && !token.resumeChecked) {
         var p = await resumePoint(token);
         if (p && p.position > 30 && p.percentWatched < 95) token.startAt = p.position;
       }
@@ -947,7 +948,7 @@ var Player = (function () {
       var idx = t.candidates.indexOf(c), before = t.candidates.slice(0, Math.max(0, idx));
       var lines = [];
       if (t.libraryItem) lines.push('Playing directly from ' + sourceWhat(c.path) + '. No release search needed.');
-      else if (t.remembered) lines.push('The release you started this one on, so resuming picks up in the same place.');
+      else if (t.remembered && idx <= 0) lines.push('The release you started this one on, so resuming picks up in the same place.');
       else if (t.manualPick) lines.push('You picked this release yourself, in Choose release.');
       else if (idx <= 0) lines.push('mediastorm\'s first choice for your settings.');
       else {
